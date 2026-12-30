@@ -30,9 +30,6 @@ const zoomPointers=new Map();
 let pinchDistance=0;
 let crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
 let crouch=0,runBlend=0,moveBlend=0;
-let lastStickAngle=null,lastSpinMoveAt=0,spinTime=0,spinArc=0;
-let dizzyTime=0,dizzyDuration=0,dizzyBubbleTime=0,fallTime=0,fallTriggered=false;
-const FALL_DURATION=1.7;
 // physics spring for body lean/sway from inertia
 let leanF=0,leanFV=0,leanS=0,leanSV=0;
 let hairLag=0,dustTimer=0,wasRunMoving=false;
@@ -60,7 +57,7 @@ function resize(){
   hint.style.left=turned?(innerWidth-30)+'px':'50%';
   hint.style.top=turned?'50%':'12px';
   hint.style.transform=turned?'translate(-50%,-50%) rotate(90deg)':'translateX(-50%)';
-  stick=null;zoomPointers.clear();pinchDistance=0;lastStickAngle=null;lastSpinMoveAt=0;spinTime=0;spinArc=0;
+  stick=null;zoomPointers.clear();pinchDistance=0;
 }
 
 const pos=e=>turned?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY};
@@ -98,9 +95,6 @@ c.addEventListener('pointerdown',e=>{
   if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+32){
     stick={id:e.pointerId,x:q.x,y:q.y};
     c.setPointerCapture(e.pointerId);
-    lastStickAngle=Math.atan2(q.y-jc.y,q.x-jc.x);
-    lastSpinMoveAt=performance.now();
-    spinTime=0;spinArc=0;
     document.getElementById('hint').style.display='none';
   }
 });
@@ -117,35 +111,11 @@ c.addEventListener('pointermove',e=>{
   }
   if(stick&&e.pointerId===stick.id){
     const q=pos(e);
-    const jc=joyCenter(),dx=q.x-jc.x,dy=q.y-jc.y;
-    const radius=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),now=performance.now();
-    if(radius>=JOY_R*0.38&&lastStickAngle!==null){
-      const delta=Math.atan2(Math.sin(angle-lastStickAngle),Math.cos(angle-lastStickAngle));
-      const elapsed=(now-lastSpinMoveAt)/1000;
-      if(elapsed>0&&elapsed<0.3&&Math.abs(delta)>0.025&&Math.abs(delta)<1.3){
-        spinTime+=Math.min(elapsed,0.08);
-        spinArc+=Math.abs(delta);
-      }else if(elapsed>=0.3){
-        spinTime=0;spinArc=0;
-      }
-      lastStickAngle=angle;
-    }else{
-      lastStickAngle=null;spinTime=0;spinArc=0;
-    }
-    lastSpinMoveAt=now;
     stick.x=q.x;stick.y=q.y;
   }
 });
 const end=e=>{
-  if(stick&&e.pointerId===stick.id){
-    if(spinTime>=1.5&&spinArc>=Math.PI*1.5){
-      dizzyDuration=spinTime>=3?8:5;
-      dizzyTime=dizzyDuration;
-      dizzyBubbleTime=spinTime>=3?2:0;
-      fallTriggered=false;
-    }
-    stick=null;lastStickAngle=null;lastSpinMoveAt=0;spinTime=0;spinArc=0;
-  }
+  if(stick&&e.pointerId===stick.id)stick=null;
   if(zoomPointers.delete(e.pointerId)&&zoomPointers.size<2)pinchDistance=0;
 };
 c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
@@ -155,7 +125,7 @@ addEventListener('keydown',e=>{
   if(e.key.startsWith('Arrow'))e.preventDefault();
 });
 addEventListener('keyup',e=>keys[e.key]=0);
-addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null;zoomPointers.clear();pinchDistance=0;lastStickAngle=null;lastSpinMoveAt=0;spinTime=0;spinArc=0;running=false;brakeTime=slideTime=riseTime=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null;zoomPointers.clear();pinchDistance=0;running=false;brakeTime=slideTime=riseTime=0});
 
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const place=(n,extra)=>Array.from({length:n},()=>({x:40+rnd()*(SIZE-80),y:40+rnd()*(SIZE-80),...extra()}));
@@ -202,14 +172,6 @@ function spawnDust(x,y,vx,vy,sz,alpha){
 }
 
 function update(dt){
-  if(stick&&lastSpinMoveAt&&performance.now()-lastSpinMoveAt>300){
-    spinTime=0;spinArc=0;lastStickAngle=null;
-  }
-  dizzyTime=Math.max(0,dizzyTime-dt);
-  dizzyBubbleTime=Math.max(0,dizzyBubbleTime-dt);
-  fallTime=Math.max(0,fallTime-dt);
-  if(dizzyTime===0&&fallTime===0){dizzyDuration=0;fallTriggered=false}
-
   // input direction
   let ix=(keys.ArrowRight||keys.d||0)-(keys.ArrowLeft||keys.a||0);
   let iy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
@@ -224,7 +186,7 @@ function update(dt){
   if(slideTime>0)slideTime-=dt;
   if(riseTime>0)riseTime-=dt;
   impact=Math.max(0,impact-dt*5);
-  running=!!stick&&!sprintBlock&&slideTime<=0&&far>(crouching?1.3:1.1)&&dizzyTime===0&&fallTime===0;
+  running=!!stick&&!sprintBlock&&slideTime<=0&&far>(crouching?1.3:1.1);
   if(running){
     if(crouching){crouching=false;riseTime=0.26;impact=0.6}
     brakeTime=0;
@@ -239,13 +201,6 @@ function update(dt){
   }else{
     ix=0;iy=0;
   }
-  if(dizzyTime>0&&moving&&!fallTriggered&&fallTime===0){
-    fallTime=FALL_DURATION;
-    dizzyTime=Math.max(dizzyTime,FALL_DURATION+1.2);
-    fallTriggered=true;
-  }
-  if(fallTime>0){moving=false;ix=0;iy=0;running=false}
-
   // smooth stance transitions
   const cTarget=crouching?1:0;
   const rTarget=(running&&moving)?1:0;
@@ -259,10 +214,10 @@ function update(dt){
   if(Math.abs((moving?1:0)-moveBlend)<0.004)moveBlend=moving?1:0;
 
   // velocity with real inertia (heavier drift while running)
-  const targetSpd=fallTime>0?0:dizzyTime>0?WALK_SPEED*0.3:crouching?CROUCH_SPEED:(running?RUN_SPEED:WALK_SPEED);
+  const targetSpd=crouching?CROUCH_SPEED:(running?RUN_SPEED:WALK_SPEED);
   const tvx=ix*targetSpd,tvy=iy*targetSpd;
   const accel=riseTime>0?2.5:running?4.2:(crouching?7:8.5);
-  const drag=fallTime>0?10:slideTime>0?3.6:brakeTime>0?3.8:(crouching?11:9);
+  const drag=slideTime>0?3.6:brakeTime>0?3.8:(crouching?11:9);
   const rate=moving?accel:drag;
 
   const prevVx=hero.vx,prevVy=hero.vy;
@@ -710,8 +665,8 @@ function figure(x,px,py,sc,dir,walk,cr=0,rn=0,mv=0){
 
 // Frame-based pixel survivor, drawn on a small canvas and cached per animation pose.
 const frameCache={};
-function spriteFrame(view,anim,i,blink,expression='normal'){
-  const key=view+anim+i+(blink?'b':'')+expression;
+function spriteFrame(view,anim,i,blink){
+  const key=view+anim+i+(blink?'b':'');
   if(frameCache[key])return frameCache[key];
   const W0=28,H0=34,cv=document.createElement('canvas');cv.width=W0;cv.height=H0;
   const x=cv.getContext('2d');
@@ -857,9 +812,7 @@ function spriteFrame(view,anim,i,blink,expression='normal'){
     R(hx+1,hy,12,4,hair);R(hx,hy+2,14,4,hair);R(hx,hy+6,2,4,hair);R(hx+12,hy+6,2,4,hair);
     R(hx+3,hy+6,3,1,hair);R(hx+9,hy+6,2,1,hair);R(hx+5,hy-1,4,1,hair);R(hx+3,hy+1,5,1,hairL);
     for(const ex of [hx+3,hx+9]){
-      if(expression==='dizzy'){R(ex,hy+7,3,1,eye);R(ex+1,hy+8,1,1,light);R(ex,hy+9,3,1,eye)}
-      else if(expression==='exhausted'){R(ex,hy+8,3,1,eye);R(ex-1,hy+7,4,1,shade)}
-      else if(blink)R(ex,hy+9,2,1,eye);
+      if(blink)R(ex,hy+9,2,1,eye);
       else{R(ex,hy+7,2,3,eye);R(ex+0.2,hy+7,1,1,'#ded2c2')}
     }
     R(hx+6,hy+12,2,1,shade);
@@ -867,11 +820,7 @@ function spriteFrame(view,anim,i,blink,expression='normal'){
     // Narrower adult profile and a restrained, weathered palette.
     R(hx+2,hy,9,3,hair);R(hx,hy+2,4,5,hair);R(hx+1,hy+6,2,4,hair);
     R(hx+3,hy+1,5,1,hairL);
-    if(expression==='dizzy'){
-      R(hx+7,hy+7,2,1,eye);R(hx+8,hy+8,1,1,light);R(hx+7,hy+9,2,1,eye);
-    }else if(expression==='exhausted'){
-      R(hx+7,hy+8,2,1,eye);R(hx+6,hy+7,3,1,shade);
-    }else if(!blink){
+    if(!blink){
       R(hx+7,hy+7,2,3,eye);R(hx+7,hy+7,1,1,'#ded2c2');
     }else R(hx+7,hy+9,2,1,eye);
     R(hx+9,hy+11,2,1,shade);
@@ -889,43 +838,21 @@ function spriteFrame(view,anim,i,blink,expression='normal'){
 
 function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   const now=performance.now();
-  const spinActive=!!stick&&spinTime>0&&now-lastSpinMoveAt<220;
-  const falling=fallTime>0;
-  const view=falling?'side':dir==='up'?'back':dir==='down'?'front':'side';
+  const view=dir==='up'?'back':dir==='down'?'front':'side';
   const moving=mv>0.2, low=cr>0.5;
-  const anim=falling?'crouch':slideTime>0?'slide':riseTime>0?'rise':brakeTime>0?'brake':low?(moving?'sneak':'crouch'):moving?(rn>0.4?'sprint':'walk'):'idle';
+  const anim=slideTime>0?'slide':riseTime>0?'rise':brakeTime>0?'brake':low?(moving?'sneak':'crouch'):moving?(rn>0.4?'sprint':'walk'):'idle';
   const frames=anim==='sprint'?8:4;
   const i=anim==='slide'?0:anim==='rise'?Math.min(2,Math.floor((1-riseTime/0.26)*3)):anim==='brake'?Math.floor(now/120)%2:moving?Math.floor((((walk/(Math.PI*2))%1+1)%1)*frames):(anim==='idle'&&now%1400>700?1:0);
-  const expression=spinActive&&spinTime>=3?'dizzy':dizzyTime>0?'exhausted':'normal';
-  const img=spriteFrame(view,anim,i,!moving&&anim!=='brake'&&view!=='back'&&now%3600<130,expression);
+  const img=spriteFrame(view,anim,i,!moving&&anim!=='brake'&&view!=='back'&&now%3600<130);
   const u=sc*1.35;
-  const jc=joyCenter();
-  const facingAngle=stick?Math.atan2(stick.y-jc.y,stick.x-jc.x):0;
-  const turnScale=spinActive?Math.max(0.35,Math.abs(Math.sin(facingAngle))):1;
-  const sway=dizzyTime>0?Math.sin(now/115)*0.075*(dizzyDuration>=8?1.25:0.8):0;
-  const fallProgress=falling?1-fallTime/FALL_DURATION:0;
-  x.save();x.translate(Math.round(px+(dizzyTime>0?Math.sin(now/130)*1.5:0)),Math.round(py));
-  x.fillStyle='rgba(70,74,86,0.55)';x.beginPath();x.ellipse(0,0,falling?12*u:9*u,2.6*u,0,0,Math.PI*2);x.fill();
+  x.save();x.translate(Math.round(px),Math.round(py));
+  x.fillStyle='rgba(70,74,86,0.55)';x.beginPath();x.ellipse(0,0,9*u,2.6*u,0,0,Math.PI*2);x.fill();
   x.save();
   x.scale(1+impact*0.1,1-impact*0.12);
-  if(dizzyTime>0&&!falling)x.rotate(sway);
-  if(falling){
-    const roll=Math.min(1,fallProgress/0.18);
-    const recover=fallTime<0.28?fallTime/0.28:1;
-    x.rotate(Math.PI*0.5*roll*recover);
-    x.translate(0,Math.sin(roll*Math.PI*0.5)*8*u);
-  }
   x.imageSmoothingEnabled=false;
-  x.scale((!falling&&dir==='left'?-1:1)*turnScale,1);
+  if(dir==='left')x.scale(-1,1);
   x.drawImage(img,-14*u,-33*u,28*u,34*u);
   x.restore();
-  if(((spinActive&&spinTime>=3)||dizzyBubbleTime>0)&&!falling){
-    x.fillStyle='rgba(19,20,23,0.92)';x.strokeStyle='#a79b88';x.lineWidth=1;
-    x.beginPath();x.roundRect(14*u,-39*u,63,18,4);x.fill();x.stroke();
-    x.beginPath();x.moveTo(20*u,-21*u);x.lineTo(17*u,-17*u);x.lineTo(27*u,-21*u);x.fill();
-    x.fillStyle='#ddd1c0';x.font='10px monospace';x.textAlign='center';x.textBaseline='middle';
-    x.fillText('Whoa...',45*u,-30*u);
-  }
   x.restore();
 }
 
