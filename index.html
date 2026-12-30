@@ -33,6 +33,8 @@ let crouch=0,runBlend=0,moveBlend=0;
 let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false;
 let spinFallTriggered=false,spinSlowTime=0,knockdownTime=0,fallPoseTime=0;
 const SPIN_CONFIRM_ARC=Math.PI*2,FALL_DOWN_TIME=0.18,FALL_HOLD_TIME=2,FALL_RECOVERY_TIME=0.35;
+const SPIN_BUBBLE_TEXTS=['Imma ballerina....','Who needs booze, awgh','whatever kills me..','imma get killed like this','wheeee'];
+let spinBubbleText=SPIN_BUBBLE_TEXTS[0];
 // physics spring for body lean/sway from inertia
 let leanF=0,leanFV=0,leanS=0,leanSV=0;
 let hairLag=0,dustTimer=0,wasRunMoving=false;
@@ -149,6 +151,7 @@ c.addEventListener('pointermove',e=>{
           spinDuration+=Math.min(elapsed,0.08);
           if(!spinMode&&spinArc>=SPIN_CONFIRM_ARC){
             spinMode=true;
+            spinBubbleText=SPIN_BUBBLE_TEXTS[Math.floor(Math.random()*SPIN_BUBBLE_TEXTS.length)];
           }
         }
       }
@@ -925,6 +928,19 @@ function drawWhirlwind(x,u,frame,foreground){
   x.restore();
 }
 
+function drawDizzyGlyph(x,cx,cy,u,frame){
+  const phase=frame/8*Math.PI*2;
+  x.save();x.strokeStyle='#fff';x.lineWidth=Math.max(1,0.65*u);x.lineCap='round';x.lineJoin='round';
+  for(let i=0;i<3;i++){
+    const sx=cx-12*u+i*12*u,sy=cy+Math.sin(phase+i*1.8)*1.2*u;
+    x.beginPath();x.moveTo(sx,sy);
+    x.bezierCurveTo(sx+3*u,sy-2*u,sx+5*u,sy+2*u,sx+7*u,sy);
+    x.bezierCurveTo(sx+9*u,sy-2*u,sx+10*u,sy+2*u,sx+12*u,sy);
+    x.stroke();
+  }
+  x.restore();
+}
+
 function drawWarpedSprite(x,img,u,frame){
   const bands=[[0,6],[6,12],[12,18],[18,24],[24,29],[29,34]];
   for(let i=0;i<bands.length;i++){
@@ -958,12 +974,30 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   else x.drawImage(img,-14*u,-33*u,28*u,34*u);
   x.restore();
   if(whirlwind)drawWhirlwind(x,u,windFrame,true);
-  if(whirlwind){
+  if(whirlwind||knockedDown){
+    const bx=8*u,by=-38*u,pad=4*u,maxTextWidth=42*u;
+    const text=whirlwind?spinBubbleText:'';
+    x.font=(4*u)+'px monospace';x.textAlign='center';x.textBaseline='middle';
+    const lines=[];
+    if(text){
+      for(const word of text.split(/\s+/)){
+        const last=lines.length-1,candidate=last>=0?lines[last]+' '+word:word;
+        if(last>=0&&x.measureText(candidate).width>maxTextWidth)lines.push(word);
+        else if(last>=0)lines[last]=candidate;
+        else lines.push(word);
+      }
+    }
+    const lineWidths=lines.map(line=>x.measureText(line).width);
+    const bw=Math.max(42*u,Math.max(0,...lineWidths)+pad*2),bh=Math.max(12*u,lines.length*6*u+6*u),cx=bx+bw/2;
     x.fillStyle='rgba(19,20,23,0.92)';x.strokeStyle='#a79b88';x.lineWidth=Math.max(1,0.55*u);
-    x.beginPath();x.roundRect(8*u,-38*u,42*u,12*u,3*u);x.fill();x.stroke();
-    x.beginPath();x.moveTo(13*u,-26*u);x.lineTo(11*u,-22*u);x.lineTo(19*u,-26*u);x.fill();
-    x.fillStyle='#ddd1c0';x.font=(6*u)+'px monospace';x.textAlign='center';x.textBaseline='middle';
-    x.fillText('Whoa...',29*u,-32*u);
+    x.beginPath();x.roundRect(bx,by,bw,bh,3*u);x.fill();x.stroke();
+    x.beginPath();x.moveTo(13*u,by+bh);x.lineTo(11*u,by+bh+4*u);x.lineTo(19*u,by+bh);x.fill();
+    if(lines.length){
+      x.fillStyle='#ddd1c0';
+      const firstY=by+bh/2-(lines.length-1)*3*u;
+      lines.forEach((line,index)=>x.fillText(line,cx,firstY+index*6*u,maxTextWidth));
+    }
+    else drawDizzyGlyph(x,cx,by+bh/2,u,Math.floor(now/90)%8);
   }
   x.restore();
 }
