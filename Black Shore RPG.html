@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Black Shore RPG</title>
+<meta name="claude:search" content="A top-down RPG starter game with an empty black plain. Drag on the screen or use arrow keys to walk the hero around the shadowy shore under drifting ash.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+#hint{position:fixed;top:12px;left:50%;transform:translateX(-50%);color:#fff;background:#0007;padding:8px 14px;border-radius:20px;font-size:14px;white-space:nowrap;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game world"></canvas>
+<div id="hint">Drag anywhere to walk</div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16;
+let hero={x:SIZE/2,y:SIZE/2,face:1},stick=null,step=0,last=0,W=0,H=0;
+const keys={};
+function resize(){
+  const d=window.devicePixelRatio||1;
+  W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
+}
+addEventListener('resize',resize);resize();
+
+c.addEventListener('pointerdown',e=>{
+  if(stick)return;
+  stick={id:e.pointerId,ox:e.clientX,oy:e.clientY,x:e.clientX,y:e.clientY};
+  c.setPointerCapture(e.pointerId);
+  document.getElementById('hint').style.display='none';
+});
+c.addEventListener('pointermove',e=>{if(stick&&e.pointerId===stick.id){stick.x=e.clientX;stick.y=e.clientY}});
+const end=e=>{if(stick&&e.pointerId===stick.id)stick=null};
+c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+addEventListener('keydown',e=>{keys[e.key]=1;if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key]=0);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null});
+
+function update(dt){
+  let dx=(keys.ArrowRight||keys.d||0)-(keys.ArrowLeft||keys.a||0);
+  let dy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
+  if(stick){dx=(stick.x-stick.ox)/45;dy=(stick.y-stick.oy)/45}
+  const len=Math.hypot(dx,dy);
+  if(len<0.15){step=0;return}
+  if(len>1){dx/=len;dy/=len}
+  hero.x=Math.max(R,Math.min(SIZE-R,hero.x+dx*180*dt));
+  hero.y=Math.max(R,Math.min(SIZE-R,hero.y+dy*180*dt));
+  if(Math.abs(dx)>0.1)hero.face=Math.sign(dx);
+  step+=dt*12;
+}
+
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const place=(n,extra)=>Array.from({length:n},()=>({x:40+rnd()*(SIZE-80),y:40+rnd()*(SIZE-80),...extra()}));
+const cracks=place(420,()=>({a:rnd()*6.3,l:12+rnd()*30}));
+const ash=Array.from({length:70},()=>({x:rnd(),y:rnd(),v:0.4+rnd(),r:0.6+rnd()*1.6}));
+
+function drawHero(){
+  const bob=Math.sin(step)*2,{x,y,face}=hero;
+  g.fillStyle='#000a';g.beginPath();g.ellipse(x,y+15,17,6,0,0,7);g.fill();
+  g.fillStyle='#15151b';g.fillRect(x-7,y+5+bob,5,10-bob);g.fillRect(x+2,y+5-bob,5,10+bob);
+  // cloak
+  g.fillStyle='#23232e';g.strokeStyle='#8c8ca8';g.lineWidth=1.2;g.beginPath();
+  g.moveTo(x,y-14);g.lineTo(x+13,y+9);g.lineTo(x+4,y+6);g.lineTo(x-face*(16+bob),y+12);g.lineTo(x-13,y+6);g.closePath();g.fill();g.stroke();
+  g.fillStyle='#d9d5d0';g.beginPath();g.arc(x,y-17,9,0,7);g.fill();
+  g.fillStyle='#0d0d12';g.beginPath();g.arc(x-face,y-20,10,Math.PI*0.9,Math.PI*2.1);g.fill();
+  g.fillStyle='#111';g.fillRect(x+face*4-1,y-18,3,2);
+  g.strokeStyle='#cfe2ff';g.lineWidth=2.5;g.beginPath();g.moveTo(x+face*10,y+2);g.lineTo(x+face*25,y-13);g.stroke();
+}
+
+function draw(){
+  const t=performance.now()/1000;
+  const Z=0.55,VW=W/Z,VH=H/Z;
+  const cam=(p,v)=>v>SIZE+40?(SIZE-v)/2:Math.max(-20,Math.min(SIZE-v+20,p-v/2));
+  const cx=cam(hero.x,VW),cy=cam(hero.y,VH);
+  g.fillStyle='#000';g.fillRect(0,0,W,H);
+  g.save();g.scale(Z,Z);g.translate(-cx,-cy);
+  g.fillStyle='#121218';g.fillRect(0,0,SIZE,SIZE);
+  const seen=(o,m)=>o.x>cx-m&&o.x<cx+VW+m&&o.y>cy-m&&o.y<cy+VH+m*2;
+  g.strokeStyle='#262630';g.lineWidth=1.5;g.beginPath();
+  for(const o of cracks)if(seen(o,60)){const ex=Math.cos(o.a)*o.l,ey=Math.sin(o.a)*o.l*0.5;g.moveTo(o.x,o.y);g.lineTo(o.x+ex*0.5,o.y+ey*0.5+4);g.lineTo(o.x+ex,o.y+ey)}
+  g.stroke();
+  g.strokeStyle='#5c0d1b';g.lineWidth=10;g.strokeRect(0,0,SIZE,SIZE);
+  drawHero();
+  g.restore();
+  // darkness around the hero
+  const hx=(hero.x-cx)*Z,hy=(hero.y-cy)*Z,v=g.createRadialGradient(hx,hy,60,hx,hy,Math.max(W,H)*0.65);
+  v.addColorStop(0,'#0000');v.addColorStop(1,'#000e');g.fillStyle=v;g.fillRect(0,0,W,H);
+  g.fillStyle='#b9b4c4';g.globalAlpha=0.5;
+  for(const a of ash){const px=((a.x*W+t*12*a.v+Math.sin(t+a.y*9)*10)%W),py=((a.y*H+t*22*a.v)%H);g.beginPath();g.arc(px,py,a.r,0,7);g.fill()}
+  g.globalAlpha=1;
+  if(stick){
+    const dx=stick.x-stick.ox,dy=stick.y-stick.oy,k=Math.min(1,45/(Math.hypot(dx,dy)||1));
+    g.fillStyle='#fff2';g.beginPath();g.arc(stick.ox,stick.oy,45,0,7);g.fill();
+    g.fillStyle='#fff6';g.beginPath();g.arc(stick.ox+dx*k,stick.oy+dy*k,20,0,7);g.fill();
+  }
+}
+
+function loop(t){
+  update(Math.min(0.05,(t-last)/1000||0));last=t;draw();requestAnimationFrame(loop);
+}
+window.claude?.hot?.snapshot(()=>hero);
+function start(d){if(d&&d.x!==undefined)hero=d;requestAnimationFrame(loop)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
