@@ -653,143 +653,114 @@ function figure(x,px,py,sc,dir,walk,cr=0,rn=0,mv=0){
   x.restore();
 }
 
-// Pixel-art survivor with distinct standing and low crouch poses.
-function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
-  const palette={outline:'#30271f',skin:'#d3a079',shade:'#ac7558',hair:'#292323',hairLight:'#514039',shorts:'#343a46',shortsLight:'#555d68',shoe:'#20232a',eye:'#17191c'};
-  const rect=(rx,ry,rw,rh,col)=>{x.fillStyle=col;x.fillRect(Math.round(rx),Math.round(ry),Math.round(rw),Math.round(rh))};
-  const side=dir==='left'||dir==='right';
-  const facing=dir==='left'?-1:1;
-  const phase=Math.sin(walk);
-  const stride=mv>0.05?(phase>0.25?1:phase< -0.25?-1:0):0;
-  const run=rn*mv;
-  const crouch=cr;
-
-  x.save();
-  x.translate(Math.round(px),Math.round(py));
-  x.scale(sc,sc);
-  x.imageSmoothingEnabled=false;
-
-  const shadow=x.createRadialGradient(0,1,1,0,1,15);
-  shadow.addColorStop(0,'rgba(62,68,74,0.95)');
-  shadow.addColorStop(0.55,'rgba(43,48,55,0.72)');
-  shadow.addColorStop(1,'rgba(12,14,17,0)');
-  x.fillStyle=shadow;
-  x.beginPath();
-  x.ellipse(0,1,15,5,0,0,Math.PI*2);
-  x.fill();
-
-  x.scale(side?facing:1,1);
-  const lean=run>0.2?1.5*run:0;
-  x.translate(side?lean:-lean,0);
-
-  if(crouch>0.05){
-    // Low squat: hips stay close to the ground, both knees bend, and the feet
-    // alternate through short planted steps instead of dropping one knee.
-    const stepX=mv>0.05?stride*2:0;
-    if(side){
-      rect(-8+stepX,-7,7,6,palette.outline);
-      rect(-7+stepX,-6,5,4,palette.skin);
-      rect(1-stepX,-6,8,5,palette.outline);
-      rect(2-stepX,-5,6,3,palette.skin);
-      rect(-9+stepX,-2,8,3,palette.shoe);
-      rect(2-stepX,-2,9,3,palette.shoe);
-    }else{
-      rect(-8,-7,7,6,palette.outline);
-      rect(-7,-6,5,4,stride>0?palette.shade:palette.skin);
-      rect(1,-7,7,6,palette.outline);
-      rect(2,-6,5,4,stride<0?palette.shade:palette.skin);
-      rect(-9+stepX,-2,8,3,palette.shoe);
-      rect(2-stepX,-2,8,3,palette.shoe);
-    }
-
-    rect(-7,-13,14,7,palette.shorts);
-    rect(-5,-13,10,2,palette.shortsLight);
-    if(side){
-      rect(-5,-22,10,10,palette.skin);
-      rect(-7,-20,2,8,palette.shade);
-      rect(5,-20,2,8,palette.shade);
-    }else{
-      rect(-7,-22,14,10,palette.skin);
-      rect(-9,-20,3,8,palette.shade);
-      rect(6,-20,3,8,palette.shade);
-    }
-    rect(-10+stepX,-17,3,7,palette.skin);
-    rect(7-stepX,-17,3,7,palette.skin);
-    rect(-5,-30,10,8,palette.skin);
-    rect(-6,-31,12,3,palette.hair);
-    rect(-6,-29,3,4,palette.hair);
-    rect(3,-29,3,4,palette.hair);
-
-    if(dir==='down'||side){
-      if(dir==='down'){
-        rect(-3,-27,2,2,palette.eye);
-        rect(2,-27,2,2,palette.eye);
-      }else{
-        rect(3,-27,2,2,palette.eye);
-        rect(5,-26,2,2,palette.skin);
-        rect(-5,-27,2,3,palette.shade);
+// Chibi pixel survivor: small frames drawn pixel by pixel, outlined, then cached.
+const frameCache={};
+function spriteFrame(view,anim,i,blink){
+  const key=view+anim+i+(blink?'b':'');
+  if(frameCache[key])return frameCache[key];
+  const W0=28,H0=34,cv=document.createElement('canvas');cv.width=W0;cv.height=H0;
+  const x=cv.getContext('2d');
+  const R=(a,b,w,h,c)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
+  const skin='#d9a47e',shade='#b47a5c',light='#eab993',hair='#2a2230',hairL='#4a3d55',short='#3a4050',shortD='#2a2f3c',eye='#17121a',out='#1c1218';
+  const n=anim==='run'?8:4,a=i/n*Math.PI*2,sn=Math.sin(a),cs=Math.cos(a);
+  const moving=anim==='walk'||anim==='run'||anim==='sneak';
+  const low=anim==='crouch'||anim==='sneak';
+  const run=anim==='run';
+  let bob=0;
+  if(anim==='idle')bob=i===1?1:0;
+  if(anim==='walk')bob=Math.abs(sn)>0.5?0:1;
+  if(run)bob=Math.round(-Math.abs(sn)*2)+1;
+  const drop=(low?5:0)+bob, lean=view==='side'?(run?2:low?1:0):0;
+  const reach=run?5:anim==='walk'?3:anim==='sneak'?2:0;
+  const floor=32;
+  if(view==='side'){
+    // far limbs first, then body, then near limbs
+    const leg=(s,c)=>{
+      const fx=13+Math.round(s*reach), lift=moving?Math.round(Math.max(0,(s===sn?cs:-cs))*(run?4:2)):0;
+      const hy=25+Math.min(drop,4), fy=floor-2-lift;
+      const steps=Math.max(1,fy-hy);
+      for(let k=0;k<=steps;k++){
+        const t=k/steps, bend=low?Math.round(Math.sin(t*Math.PI)*3):0;
+        R(Math.round(12+(fx-12)*t)+bend,hy+k,3,1,c);
       }
-    }else if(dir==='up'){
-      rect(-5,-29,10,7,palette.hair);
-      rect(-3,-29,6,2,palette.hairLight);
-    }
+      R(fx,fy+1,5,2,c);
+    };
+    const arm=(s,c)=>{
+      const sx=12+lean, sy=18+drop, hx=sx+Math.round(s*(run?5:3)*(moving?1:0));
+      const len=run?5:6;
+      for(let k=0;k<=len;k++)R(Math.round(sx+(hx-sx)*k/len),sy+k-(run&&k>3?k-3:0),3,1,c);
+      R(hx,sy+len-(run?2:0),3,3,c);
+    };
+    arm(-sn,shade);leg(-sn,shade);
+    R(10+lean,17+drop,8,8,skin);R(10+lean,17+drop,2,8,shade);R(16+lean,19+drop,2,2,light);
+    R(10+Math.round(lean/2),23+Math.min(drop,5),8,4,short);R(10+Math.round(lean/2),23+Math.min(drop,5),2,4,shortD);
+    leg(sn,skin);R(12,25+Math.min(drop,4),4,3,short);
+    // near arm, with a darker back edge so it reads against the chest
+    {const sx=11+lean,sy=18+drop,dx=moving?Math.round(sn*(run?5:3)):0,len=run?5:6;
+     for(let k=0;k<=len;k++){const ax=Math.round(sx+dx*k/len),ay=sy+k-(run&&k>3?k-3:0);R(ax,ay,1,1,shade);R(ax+1,ay,2,1,light)}
+     R(sx+dx,sy+len-(run?2:0),1,3,shade);R(sx+dx+1,sy+len-(run?2:0),2,3,skin)}
   }else{
-    const bob=mv>0.05?(run>0.2?Math.abs(stride):Math.abs(stride)*0.5):0;
-    x.translate(0,-bob);
-    if(side){
-      rect(-6+(stride>0?-2:0),-10,5,9,palette.shade);
-      rect(1+(stride<0?-2:0),-10,5,9,palette.skin);
-      rect(-8+(stride>0?-2:0),-2,8,3,palette.shoe);
-      rect(0+(stride<0?-2:0),-2,9,3,palette.shoe);
-    }else{
-      rect(-7,-10,5,9,stride>0?palette.shade:palette.skin);
-      rect(2,-10,5,9,stride<0?palette.shade:palette.skin);
-      rect(-8,-2,7,3,palette.shoe);
-      rect(1,-2,7,3,palette.shoe);
+    const back=view==='back';
+    for(const m of [-1,1]){
+      const s=m*sn, lift=moving?Math.round(Math.max(0,s)*(run?4:2)):0;
+      const lx=m<0?9:15, spread=low?m*2:0, c=moving&&s<-0.3?shade:skin;
+      const top=25+Math.min(drop,4), bottom=floor-1-lift;
+      if(low){R(lx+spread,top,4,3,c);R(lx+m,top+2,4,Math.max(1,bottom-top-2),c)}
+      else R(lx,top,4,Math.max(1,bottom-top),c);
+      R(lx+(low?m:0)+(m<0?-1:0),bottom,5,2,c);
     }
-    rect(-7,-15,14,7,palette.shorts);
-    rect(-5,-15,10,2,palette.shortsLight);
-    if(side){
-      rect(-5,-29,10,15,palette.skin);
-      rect(-7,-27,2,11,palette.shade);
-      rect(5,-27,2,11,palette.shade);
-    }else{
-      rect(-7,-29,14,15,palette.skin);
-      rect(-9,-27,3,11,palette.shade);
-      rect(6,-27,3,11,palette.shade);
-    }
-    if(side){
-      rect(-10+stride*2,-26,3,9,palette.skin);
-      rect(-11+stride*2,-18,4,3,palette.skin);
-      rect(7-stride*2,-26,3,9,palette.skin);
-      rect(7-stride*2,-18,4,3,palette.skin);
-    }else{
-      rect(-10,-26,3,9,stride>0?palette.shade:palette.skin);
-      rect(-11,-18,4,3,palette.skin);
-      rect(7,-26,3,9,stride<0?palette.shade:palette.skin);
-      rect(7,-18,4,3,palette.skin);
-    }
-    rect(-5,-32,10,3,palette.skin);
-    rect(-5,-40,10,9,palette.skin);
-    rect(-6,-42,12,4,palette.hair);
-    rect(-6,-39,3,4,palette.hair);
-    rect(3,-39,3,4,palette.hair);
-
-    if(dir==='down'||side){
-      if(dir==='down'){
-        rect(-3,-36,2,2,palette.eye);
-        rect(2,-36,2,2,palette.eye);
-      }else{
-        rect(3,-36,2,2,palette.eye);
-        rect(5,-35,2,2,palette.skin);
-        rect(-5,-36,2,3,palette.shade);
-      }
-    }else if(dir==='up'){
-      rect(-5,-40,10,8,palette.hair);
-      rect(-3,-40,6,2,palette.hairLight);
+    R(9,17+drop,10,8,skin);R(9,17+drop,1,8,shade);R(18,17+drop,1,8,shade);
+    if(back){R(13,18+drop,2,6,shade);R(10,19+drop,3,1,shade);R(15,19+drop,3,1,shade)}
+    else{R(10,20+drop,3,1,shade);R(15,20+drop,3,1,shade);R(13,22+drop,2,1,shade)}
+    R(9,23+Math.min(drop,5),10,4,short);R(13,25+Math.min(drop,5),2,2,shortD);
+    for(const m of [-1,1]){
+      const swing=moving?Math.round(m*sn*(run?3:2)):0;
+      const ax=m<0?6:19, len=Math.max(4,6+swing);
+      R(ax,18+drop,3,len,m*sn<-0.3&&moving?shade:skin);
+      R(ax+(low?m:0),18+drop+len,3,2,skin);
     }
   }
+  // oversized head
+  const hx=7+lean, hy=3+drop;
+  R(hx+1,hy+2,12,12,skin);R(hx,hy+4,14,8,skin);
+  if(view==='back'){
+    R(hx+1,hy,12,3,hair);R(hx,hy+2,14,10,hair);R(hx+2,hy+12,10,2,hair);R(hx+3,hy+1,5,1,hairL);R(hx+2,hy+3,3,1,hairL);
+  }else if(view==='front'){
+    R(hx+1,hy,12,4,hair);R(hx,hy+2,14,4,hair);R(hx,hy+6,2,4,hair);R(hx+12,hy+6,2,4,hair);
+    R(hx+3,hy+6,3,1,hair);R(hx+9,hy+6,2,1,hair);R(hx+5,hy-1,4,1,hair);R(hx+3,hy+1,5,1,hairL);
+    for(const ex of [hx+3,hx+9]){if(blink)R(ex,hy+9,2,1,eye);else{R(ex,hy+7,2,3,eye);R(ex,hy+7,1,1,'#fff')}}
+    R(hx+6,hy+12,2,1,shade);
+  }else{
+    R(hx+1,hy,12,4,hair);R(hx,hy+2,10,4,hair);R(hx,hy+6,6,5,hair);R(hx+1,hy+11,3,2,hair);R(hx+10,hy+2,4,3,hair);R(hx+3,hy+1,6,1,hairL);
+    R(hx+5,hy+8,2,3,shade);R(hx+14,hy+9,1,2,skin);
+    if(blink)R(hx+10,hy+9,2,1,eye);else{R(hx+10,hy+7,2,3,eye);R(hx+10,hy+7,1,1,'#fff')}
+    R(hx+11,hy+12,2,1,shade);
+  }
+  // one-pixel outline around everything
+  const img=x.getImageData(0,0,W0,H0),d=img.data,solid=new Uint8Array(W0*H0);
+  for(let p=0;p<W0*H0;p++)solid[p]=d[p*4+3]>0?1:0;
+  x.fillStyle=out;
+  for(let py=0;py<H0;py++)for(let px=0;px<W0;px++){
+    const p=py*W0+px;
+    if(!solid[p]&&((px&&solid[p-1])||(px<W0-1&&solid[p+1])||(py&&solid[p-W0])||(py<H0-1&&solid[p+W0])))x.fillRect(px,py,1,1);
+  }
+  return frameCache[key]=cv;
+}
 
+function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
+  const view=dir==='up'?'back':dir==='down'?'front':'side';
+  const moving=mv>0.2, low=cr>0.5;
+  const anim=low?(moving?'sneak':'crouch'):moving?(rn>0.4?'run':'walk'):'idle';
+  const now=performance.now();
+  const frames=anim==='run'?8:4;
+  const i=moving?Math.floor((((walk/(Math.PI*2))%1+1)%1)*frames):(anim==='idle'&&now%1400>700?1:0);
+  const img=spriteFrame(view,anim,i,!moving&&view!=='back'&&now%3600<130);
+  const u=sc*1.35;
+  x.save();x.translate(Math.round(px),Math.round(py));
+  x.fillStyle='rgba(70,74,86,0.55)';x.beginPath();x.ellipse(0,0,9*u,2.6*u,0,0,Math.PI*2);x.fill();
+  x.imageSmoothingEnabled=false;
+  if(dir==='left')x.scale(-1,1);
+  x.drawImage(img,-14*u,-33*u,28*u,34*u);
   x.restore();
 }
 
