@@ -13,17 +13,21 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 </head>
 <body>
 <canvas id="c" aria-label="Game world"></canvas>
-<div id="hint">Use the joystick to walk</div>
+<div id="hint">Joystick to move | Pinch to zoom</div>
 <script>
-const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16,ZOOM=0.55;
+const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16;
+let zoom=0.55;
+const MIN_ZOOM=0.3,MAX_ZOOM=1.0;
 const SAVE_KEY='black-shore-rpg-v1';
 
 const JOY_R=48,KNOB_R=21;
-const WALK_SPEED=175,CROUCH_SPEED=78,RUN_SPEED=157.5;
+const WALK_SPEED=75,CROUCH_SPEED=36,RUN_SPEED=157.5;
 const WALK_ANIM=11.5,CROUCH_ANIM=5.2,RUN_ANIM=13;
 
 let hero={x:SIZE/2,y:SIZE/2,dir:'down',vx:0,vy:0};
 let stick=null,step=0,last=0,W=0,H=0;
+const zoomPointers=new Map();
+let pinchDistance=0;
 let crouching=false,running=false;
 let crouch=0,runBlend=0,moveBlend=0;
 // physics spring for body lean/sway from inertia
@@ -40,7 +44,7 @@ const runBtn=()=>({x:W-148,y:H-102,r:28});
 
 // shared camera math
 function getCam(){
-  const vw=W/ZOOM,vh=H/ZOOM;
+  const vw=W/zoom,vh=H/zoom;
   const clamp=(p,v)=>v>SIZE+40?(SIZE-v)/2:Math.max(-20,Math.min(SIZE-v+20,p-v/2));
   return{vw,vh,cx:clamp(hero.x,vw),cy:clamp(hero.y,vh)};
 }
@@ -54,7 +58,7 @@ function resize(){
   hint.style.left=turned?(innerWidth-30)+'px':'50%';
   hint.style.top=turned?'50%':'12px';
   hint.style.transform=turned?'translate(-50%,-50%) rotate(90deg)':'translateX(-50%)';
-  stick=null;
+  stick=null;zoomPointers.clear();pinchDistance=0;
 }
 
 const pos=e=>turned?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY};
@@ -78,6 +82,18 @@ c.addEventListener('pointerdown',e=>{
     document.getElementById('hint').style.display='none';
     return;
   }
+  // Two pointers in the middle of the screen adjust the camera zoom.
+  if(q.x>W*0.2&&q.x<W*0.8&&q.y>H*0.15&&q.y<H*0.85){
+    if(zoomPointers.size>=2)return;
+    zoomPointers.set(e.pointerId,q);
+    c.setPointerCapture(e.pointerId);
+    document.getElementById('hint').style.display='none';
+    if(zoomPointers.size===2){
+      const [a,b]=Array.from(zoomPointers.values());
+      pinchDistance=Math.hypot(a.x-b.x,a.y-b.y);
+    }
+    return;
+  }
   // fixed joystick activation zone (left side)
   const jc=joyCenter();
   if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+32){
@@ -87,12 +103,25 @@ c.addEventListener('pointerdown',e=>{
   }
 });
 c.addEventListener('pointermove',e=>{
+  if(zoomPointers.has(e.pointerId)){
+    const q=pos(e);
+    zoomPointers.set(e.pointerId,q);
+    if(zoomPointers.size===2){
+      const [a,b]=Array.from(zoomPointers.values());
+      const distance=Math.hypot(a.x-b.x,a.y-b.y);
+      if(pinchDistance>0&&distance>0)zoom=clampV(zoom*distance/pinchDistance,MIN_ZOOM,MAX_ZOOM);
+      pinchDistance=distance;
+    }
+  }
   if(stick&&e.pointerId===stick.id){
     const q=pos(e);
     stick.x=q.x;stick.y=q.y;
   }
 });
-const end=e=>{if(stick&&e.pointerId===stick.id)stick=null};
+const end=e=>{
+  if(stick&&e.pointerId===stick.id)stick=null;
+  if(zoomPointers.delete(e.pointerId)&&zoomPointers.size<2)pinchDistance=0;
+};
 c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
 
 addEventListener('keydown',e=>{
@@ -100,7 +129,7 @@ addEventListener('keydown',e=>{
   if(e.key.startsWith('Arrow'))e.preventDefault();
 });
 addEventListener('keyup',e=>keys[e.key]=0);
-addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null;zoomPointers.clear();pinchDistance=0});
 
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const place=(n,extra)=>Array.from({length:n},()=>({x:40+rnd()*(SIZE-80),y:40+rnd()*(SIZE-80),...extra()}));
@@ -675,9 +704,15 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
 
     rect(-7,-13,14,7,palette.shorts);
     rect(-5,-13,10,2,palette.shortsLight);
-    rect(-7,-22,14,10,palette.skin);
-    rect(-9,-20,3,8,palette.shade);
-    rect(6,-20,3,8,palette.shade);
+    if(side){
+      rect(-5,-22,10,10,palette.skin);
+      rect(-7,-20,2,8,palette.shade);
+      rect(5,-20,2,8,palette.shade);
+    }else{
+      rect(-7,-22,14,10,palette.skin);
+      rect(-9,-20,3,8,palette.shade);
+      rect(6,-20,3,8,palette.shade);
+    }
     rect(-10+stepX,-17,3,7,palette.skin);
     rect(7-stepX,-17,3,7,palette.skin);
     rect(-5,-30,10,8,palette.skin);
@@ -691,6 +726,8 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
         rect(2,-27,2,2,palette.eye);
       }else{
         rect(3,-27,2,2,palette.eye);
+        rect(5,-26,2,2,palette.skin);
+        rect(-5,-27,2,3,palette.shade);
       }
     }else if(dir==='up'){
       rect(-5,-29,10,7,palette.hair);
@@ -712,9 +749,15 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
     }
     rect(-7,-15,14,7,palette.shorts);
     rect(-5,-15,10,2,palette.shortsLight);
-    rect(-7,-29,14,15,palette.skin);
-    rect(-9,-27,3,11,palette.shade);
-    rect(6,-27,3,11,palette.shade);
+    if(side){
+      rect(-5,-29,10,15,palette.skin);
+      rect(-7,-27,2,11,palette.shade);
+      rect(5,-27,2,11,palette.shade);
+    }else{
+      rect(-7,-29,14,15,palette.skin);
+      rect(-9,-27,3,11,palette.shade);
+      rect(6,-27,3,11,palette.shade);
+    }
     if(side){
       rect(-10+stride*2,-26,3,9,palette.skin);
       rect(-11+stride*2,-18,4,3,palette.skin);
@@ -738,6 +781,8 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
         rect(2,-36,2,2,palette.eye);
       }else{
         rect(3,-36,2,2,palette.eye);
+        rect(5,-35,2,2,palette.skin);
+        rect(-5,-36,2,3,palette.shade);
       }
     }else if(dir==='up'){
       rect(-5,-40,10,8,palette.hair);
@@ -926,7 +971,7 @@ function draw(){
   const {cx,cy}=getCam();
   g.fillStyle='#111316';
   g.fillRect(0,0,W,H);
-  g.save();g.scale(ZOOM,ZOOM);g.translate(-cx,-cy);
+  g.save();g.scale(zoom,zoom);g.translate(-cx,-cy);
   drawHero();
   g.restore();
   drawControls();
