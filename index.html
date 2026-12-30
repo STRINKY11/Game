@@ -69,7 +69,7 @@ const PICKUPS=[
   {id:'armor',name:'Black armor',x:SIZE/2-640,y:SIZE/2+520,col:'#c84b62'},
   {id:'cloak',name:'Shadow cloak',x:SIZE/2+720,y:SIZE/2-600,col:'#9c8de0'}
 ];
-let owned={},gear={},bag=false,hasBag=false,closeUp=false;
+let owned={},gear={},bag=false,hasBag=false;
 let toast={text:'',t:0},resetArmed=0,saveTimer=0,dirty=false;
 
 function showToast(text){toast={text,t:2.8}}
@@ -94,7 +94,7 @@ function loadGame(){
 }
 function resetGame(){
   hero={x:SIZE/2,y:SIZE/2,dir:'down'};
-  hasBag=false;owned={};gear={};bag=false;closeUp=false;stick=null;resetArmed=0;step=0;
+  hasBag=false;owned={};gear={};bag=false;stick=null;resetArmed=0;step=0;
   try{localStorage.removeItem(SAVE_KEY)}catch(_){}
   document.getElementById('hint').style.display='';
   showToast('Progress reset');
@@ -114,7 +114,7 @@ function checkPickups(){
 function update(dt){
   if(toast.t>0)toast.t=Math.max(0,toast.t-dt);
   if(resetArmed>0)resetArmed=Math.max(0,resetArmed-dt);
-  if(bag||closeUp){step=0;stick=null;return}
+  if(bag){step=0;stick=null;return}
   let dx=(keys.ArrowRight||keys.d||0)-(keys.ArrowLeft||keys.a||0);
   let dy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
   if(stick){dx=(stick.x-stick.ox)/45;dy=(stick.y-stick.oy)/45}
@@ -257,10 +257,6 @@ function panel(){const w=Math.min(460,W-20),h=Math.min(330,H-70);return{x:(W-w)/
 const resetBtn=p=>({x:p.x+14,y:p.y+p.h-38,w:p.w*0.4-28,h:28});
 const inside=(q,r)=>q.x>=r.x&&q.x<=r.x+r.w&&q.y>=r.y&&q.y<=r.y+r.h;
 function tapUI(q){
-  if(closeUp){closeUp=false;return true}
-  const {cx,cy}=getCam();
-  const sx=(hero.x-cx)*ZOOM,sy=(hero.y-20-cy)*ZOOM;
-  if(!bag&&Math.abs(q.x-sx)<30&&Math.abs(q.y-sy)<36){closeUp=true;document.getElementById('hint').style.display='none';return true}
   if(!hasBag)return false;
   if(inside(q,bagButton())){bag=!bag;resetArmed=0;document.getElementById('hint').style.display='none';return true}
   if(!bag)return false;
@@ -318,13 +314,6 @@ function drawPickupIcon(p,bob){
 }
 function drawUI(){
   g.save();
-  if(closeUp){
-    g.fillStyle='#0c0c12f5';g.fillRect(0,0,W,H);
-    ['down','left','right','up'].forEach((d,i)=>{figure(g,W*(i+0.5)/4,H*0.82,Math.min(H*0.7/62,W/170),d,0);
-      g.fillStyle='#fff';g.font='14px system-ui,sans-serif';g.textAlign='center';g.textBaseline='top';g.fillText(['Front','Left','Right','Back'][i],W*(i+0.5)/4,H*0.88)});
-    g.fillStyle='#fff';g.font='14px system-ui,sans-serif';g.textAlign='right';g.textBaseline='top';g.fillText('Tap to close',W-14,14);
-    g.restore();return;
-  }
   if(hasBag){
     g.textAlign='center';g.textBaseline='middle';g.font='15px system-ui,sans-serif';
     const b=bagButton();box(b,'#15151dee');g.fillStyle='#fff';g.fillText(bag?'Close':'Bag',b.x+b.w/2,b.y+b.h/2);
