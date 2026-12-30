@@ -899,6 +899,9 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   const expression=spinActive&&spinTime>=3?'dizzy':dizzyTime>0?'exhausted':'normal';
   const img=spriteFrame(view,anim,i,!moving&&anim!=='brake'&&view!=='back'&&now%3600<130,expression);
   const u=sc*1.35;
+  const jc=joyCenter();
+  const facingAngle=stick?Math.atan2(stick.y-jc.y,stick.x-jc.x):0;
+  const turnScale=spinActive?Math.max(0.35,Math.abs(Math.sin(facingAngle))):1;
   const sway=dizzyTime>0?Math.sin(now/115)*0.075*(dizzyDuration>=8?1.25:0.8):0;
   const fallProgress=falling?1-fallTime/FALL_DURATION:0;
   x.save();x.translate(Math.round(px+(dizzyTime>0?Math.sin(now/130)*1.5:0)),Math.round(py));
@@ -913,7 +916,7 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
     x.translate(0,Math.sin(roll*Math.PI*0.5)*8*u);
   }
   x.imageSmoothingEnabled=false;
-  if(!falling&&dir==='left')x.scale(-1,1);
+  x.scale((!falling&&dir==='left'?-1:1)*turnScale,1);
   x.drawImage(img,-14*u,-33*u,28*u,34*u);
   x.restore();
   if(((spinActive&&spinTime>=3)||dizzyBubbleTime>0)&&!falling){
