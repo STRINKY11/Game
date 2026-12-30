@@ -798,7 +798,7 @@ function drawWorld(cx,cy,VW,VH,t){
   g.strokeStyle='#090e12';g.lineWidth=18;g.strokeRect(0,0,SIZE,SIZE);
   g.strokeStyle='#6d2930';g.lineWidth=3;g.strokeRect(8,8,SIZE-16,SIZE-16);
 }
-\nfunction draw(){
+function draw(){
   const t=performance.now()/1000;
   const {vw:VW,vh:VH,cx,cy}=getCam();
   g.fillStyle='#000';g.fillRect(0,0,W,H);
