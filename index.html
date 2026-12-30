@@ -624,7 +624,141 @@ function figure(x,px,py,sc,dir,walk,cr=0,rn=0,mv=0){
   x.restore();
 }
 
-function drawHero(){figure(g,hero.x,hero.y+15,1.25,hero.dir||'down',step,crouch,runBlend,moveBlend)}
+// Original low-resolution pixel hero. Uses a small fixed grid and nearest-neighbor-style
+// block drawing, with separate walk, crouch, and run poses for all four directions.
+function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
+  const frame=Math.sin(walk)>0.35?1:Math.sin(walk)<-0.35?-1:0;
+  const stride=mv>0.05?frame:0;
+  const run=rn*mv;
+  const crouch=cr;
+  const palette={
+    outline:'#1b2528',
+    hood:'#6e2530',
+    hoodLight:'#9b3d43',
+    hoodDark:'#4b1822',
+    skin:'#d3a079',
+    skinShade:'#ac7558',
+    shorts:'#343a46',
+    shortsLight:'#555d68',
+    shoe:'#20232a',
+    eye:'#17191c'
+  };
+  x.save();
+  x.translate(Math.round(px),Math.round(py));
+  x.scale(sc,sc);
+  x.imageSmoothingEnabled=false;
+
+  // crisp, rectangular ground shadow
+  x.fillStyle='#0009';
+  x.fillRect(-11-crouch*2,Math.round(1+crouch*4),22+crouch*5,4);
+
+  const side=dir==='left'||dir==='right';
+  const facing=dir==='left'?-1:1;
+  x.scale(side?facing:1,1);
+
+  const bob=mv*(run>0.5?Math.abs(stride)*2:Math.abs(stride));
+  const lean=run>0.2?2.2*run:0;
+  x.translate(side?lean:-lean,-bob-crouch*7);
+
+  const rect=(rx,ry,rw,rh,col)=>{x.fillStyle=col;x.fillRect(Math.round(rx),Math.round(ry),Math.round(rw),Math.round(rh))};
+
+  if(crouch>0.35){
+    // one-knee-down / one-knee-up crouch silhouette
+    rect(-9,1,7,4,palette.outline);
+    rect(3,-3,7,5,palette.outline);
+    rect(-8,-2,5,4,palette.shorts);
+    rect(3,-6,5,4,palette.shorts);
+
+    rect(-10,-2,3,3,palette.skin);
+    rect(-12,-1,4,3,palette.shoe);
+    rect(6,-7,4,3,palette.skin);
+    rect(8,-5,5,3,palette.shoe);
+
+    rect(-6,-15,12,11,palette.hood);
+    rect(-4,-17,8,3,palette.hoodLight);
+    rect(-8,-12,3,7,palette.hoodDark);
+    rect(5,-12,3,7,palette.hoodDark);
+    rect(-4,-23,8,8,palette.hood);
+    rect(-2,-24,4,2,palette.hoodLight);
+
+    if(dir==='down'||dir==='left'||dir==='right'){
+      if(dir==='down'){
+        rect(-2,-20,2,2,palette.eye);
+        rect(2,-20,2,2,palette.eye);
+        rect(-1,-17,4,2,palette.skinShade);
+      }else{
+        rect(2,-20,2,2,palette.eye);
+        rect(2,-17,3,2,palette.skinShade);
+      }
+    }
+  }else{
+    // legs and feet
+    if(side){
+      const rear=stride>0?-2:-4;
+      const front=stride<0?-2:-4;
+      rect(-6+rear,-10,5,10,palette.skinShade);
+      rect(-7+rear,-2,7,3,palette.shoe);
+      rect(1+front,-10,5,10,palette.skin);
+      rect(2+front,-2,7,3,palette.shoe);
+    }else if(dir==='down'||dir==='up'){
+      rect(-7,-10,5,10,stride>0?palette.skinShade:palette.skin);
+      rect(-8,-2,7,3,palette.shoe);
+      rect(2,-10,5,10,stride<0?palette.skinShade:palette.skin);
+      rect(1,-2,7,3,palette.shoe);
+    }
+
+    // minimal shorts/pelvic coverage; intentionally simple and clothing-ready
+    rect(-7,-15,14,7,palette.shorts);
+    rect(-5,-15,10,2,palette.shortsLight);
+    rect(-1,-15,2,7,palette.outline);
+
+    // arms with a two-frame swing
+    if(side){
+      const armA=stride*2;
+      rect(-9,-24,3,9,palette.skinShade);
+      rect(-10+armA,-16,3,4,palette.skin);
+      rect(6,-24,3,9,palette.skin);
+      rect(7-armA,-17,3,4,palette.skin);
+    }else{
+      rect(-10,-25,3,9,stride>0?palette.skinShade:palette.skin);
+      rect(-11,-17,4,3,palette.skin);
+      rect(7,-25,3,9,stride<0?palette.skinShade:palette.skin);
+      rect(7,-17,4,3,palette.skin);
+    }
+
+    // red hooded torso
+    rect(-7,-29,14,15,palette.hood);
+    rect(-9,-27,3,10,palette.hoodDark);
+    rect(6,-27,3,10,palette.hoodDark);
+    rect(-5,-31,10,3,palette.hoodLight);
+    rect(-3,-17,6,2,palette.hoodDark);
+
+    // blocky hooded head
+    rect(-6,-39,12,11,palette.hood);
+    rect(-8,-36,3,6,palette.hoodDark);
+    rect(5,-36,3,6,palette.hoodDark);
+    rect(-4,-41,8,3,palette.hoodLight);
+    rect(-5,-39,10,2,palette.hood);
+
+    if(dir==='down'||side){
+      if(dir==='down'){
+        rect(-3,-35,2,2,palette.eye);
+        rect(2,-35,2,2,palette.eye);
+        rect(-1,-32,3,2,palette.skinShade);
+      }else{
+        rect(3,-35,2,2,palette.eye);
+        rect(2,-32,4,2,palette.skinShade);
+      }
+    }else if(dir==='up'){
+      rect(-4,-36,8,7,palette.hoodDark);
+      rect(-3,-39,6,3,palette.hood);
+    }
+  }
+
+  x.restore();
+}
+
+function drawHero(){drawPixelHero(g,hero.x,hero.y+15,1.25,hero.dir||'down',step,crouch,runBlend,moveBlend)}
 
 function drawDust(){
   for(const d of dust){
