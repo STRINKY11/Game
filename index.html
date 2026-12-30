@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Code 1</title>
-<meta name="claude:search" content="A top-down RPG starter game with an empty black plain. Drag on the screen or use arrow keys to walk the hero around the shadowy shore under drifting ash.">
+<meta name="claude:search" content="A top-down RPG starter game with an empty black plain. Use the fixed joystick to walk around the shadowy shore under drifting ash.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
 canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -13,19 +13,31 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 </head>
 <body>
 <canvas id="c" aria-label="Game world"></canvas>
-<div id="hint">Drag anywhere to walk</div>
+<div id="hint">Use the joystick to walk</div>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16,ZOOM=0.55;
 const SAVE_KEY='black-shore-rpg-v1';
-let hero={x:SIZE/2,y:SIZE/2,dir:'down'},stick=null,step=0,last=0,W=0,H=0;
+const JOY_R=48,KNOB_R=21;
+const STAND_SPEED=180,CROUCH_SPEED=82;
+const STAND_ANIM=12,CROUCH_ANIM=5.4;
+
+let hero={x:SIZE/2,y:SIZE/2,dir:'down'};
+let stick=null,step=0,last=0,W=0,H=0;
+let crouching=false,crouch=0;
+let saveTimer=0,dirty=false,turned=false;
 const keys={};
-let turned=false;
-// shared camera math so drawing and tapping always match
+
+// fixed controls on the left side, drawn on canvas so they rotate cleanly on phones
+const joyCenter=()=>({x:84,y:H-84});
+const crouchBtn=()=>({x:84,y:H-186,r:28});
+
+// shared camera math
 function getCam(){
   const vw=W/ZOOM,vh=H/ZOOM;
   const clamp=(p,v)=>v>SIZE+40?(SIZE-v)/2:Math.max(-20,Math.min(SIZE-v+20,p-v/2));
   return{vw,vh,cx:clamp(hero.x,vw),cy:clamp(hero.y,vh)};
 }
+
 function resize(){
   const d=window.devicePixelRatio||1,hint=document.getElementById('hint');
   turned=innerHeight>innerWidth;
@@ -37,19 +49,41 @@ function resize(){
   hint.style.transform=turned?'translate(-50%,-50%) rotate(90deg)':'translateX(-50%)';
   stick=null;
 }
+
 // screen point to game point
 const pos=e=>turned?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY};
 addEventListener('resize',resize);resize();
+
 c.addEventListener('pointerdown',e=>{
-  if(stick)return;
-  const q=pos(e);if(tapUI(q))return;stick={id:e.pointerId,ox:q.x,oy:q.y,x:q.x,y:q.y};
-  c.setPointerCapture(e.pointerId);
-  document.getElementById('hint').style.display='none';
+  const q=pos(e);
+  // crouch button works anytime, including multi-touch while walking
+  const cb=crouchBtn();
+  if(Math.hypot(q.x-cb.x,q.y-cb.y)<=cb.r+12){
+    crouching=!crouching;
+    document.getElementById('hint').style.display='none';
+    return;
+  }
+  // fixed joystick activation zone
+  const jc=joyCenter();
+  if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+30){
+    stick={id:e.pointerId,x:q.x,y:q.y};
+    c.setPointerCapture(e.pointerId);
+    document.getElementById('hint').style.display='none';
+  }
 });
-c.addEventListener('pointermove',e=>{if(stick&&e.pointerId===stick.id)Object.assign(stick,pos(e))});
+c.addEventListener('pointermove',e=>{
+  if(stick&&e.pointerId===stick.id){
+    const q=pos(e);
+    stick.x=q.x;stick.y=q.y;
+  }
+});
 const end=e=>{if(stick&&e.pointerId===stick.id)stick=null};
 c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
-addEventListener('keydown',e=>{keys[e.key]=1;if(e.key.startsWith('Arrow'))e.preventDefault()});
+
+addEventListener('keydown',e=>{
+  keys[e.key]=1;
+  if(e.key.startsWith('Arrow'))e.preventDefault();
+});
 addEventListener('keyup',e=>keys[e.key]=0);
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null});
 
@@ -58,22 +92,7 @@ const place=(n,extra)=>Array.from({length:n},()=>({x:40+rnd()*(SIZE-80),y:40+rnd
 const cracks=place(420,()=>({a:rnd()*6.3,l:12+rnd()*30}));
 const ash=Array.from({length:70},()=>({x:rnd(),y:rnd(),v:0.4+rnd(),r:0.6+rnd()*1.6}));
 
-const ITEMS=[['cloak','Shadow cloak'],['armor','Black armor'],['pants','Long trousers'],['boots','Leather boots'],['gloves','Gauntlets'],['sword','Silver sword']];
-// world pickups: hero spawns with nothing until discovering them on the Black Shore
-const PICKUPS=[
-  {id:'bag',name:'Leather bag',x:SIZE/2+190,y:SIZE/2-90,col:'#d69a5c'},
-  {id:'boots',name:'Leather boots',x:SIZE/2-260,y:SIZE/2+180,col:'#c48a5a'},
-  {id:'pants',name:'Long trousers',x:SIZE/2+340,y:SIZE/2+240,col:'#8e97b8'},
-  {id:'sword',name:'Silver sword',x:SIZE/2+480,y:SIZE/2-290,col:'#cfe2ff'},
-  {id:'gloves',name:'Gauntlets',x:SIZE/2-520,y:SIZE/2-340,col:'#b0b0d0'},
-  {id:'armor',name:'Black armor',x:SIZE/2-640,y:SIZE/2+520,col:'#c84b62'},
-  {id:'cloak',name:'Shadow cloak',x:SIZE/2+720,y:SIZE/2-600,col:'#9c8de0'}
-];
-let owned={},gear={},bag=false,hasBag=false;
-let toast={text:'',t:0},resetArmed=0,saveTimer=0,dirty=false;
-
-function showToast(text){toast={text,t:2.8}}
-function getState(){return{hero:{x:hero.x,y:hero.y,dir:hero.dir||'down'},hasBag,owned:{...owned},gear:{...gear}}}
+function getState(){return{hero:{x:hero.x,y:hero.y,dir:hero.dir||'down'}}}
 function applyState(d){
   if(!d||typeof d!=='object')return;
   if(d.hero&&typeof d.hero.x==='number'&&typeof d.hero.y==='number'){
@@ -81,9 +100,6 @@ function applyState(d){
   }else if(typeof d.x==='number'&&typeof d.y==='number'){
     hero={x:Math.max(R,Math.min(SIZE-R,d.x)),y:Math.max(R,Math.min(SIZE-R,d.y)),dir:d.dir||'down'};
   }
-  if(typeof d.hasBag==='boolean')hasBag=d.hasBag;
-  if(d.owned&&typeof d.owned==='object')owned={...d.owned};
-  if(d.gear&&typeof d.gear==='object')gear={...d.gear};
 }
 function saveGame(){
   dirty=false;saveTimer=0;
@@ -92,263 +108,231 @@ function saveGame(){
 function loadGame(){
   try{const raw=localStorage.getItem(SAVE_KEY);if(raw)applyState(JSON.parse(raw))}catch(_){}
 }
-function resetGame(){
-  hero={x:SIZE/2,y:SIZE/2,dir:'down'};
-  hasBag=false;owned={};gear={};bag=false;stick=null;resetArmed=0;step=0;
-  try{localStorage.removeItem(SAVE_KEY)}catch(_){}
-  document.getElementById('hint').style.display='';
-  showToast('Progress reset');
-}
-function checkPickups(){
-  for(const p of PICKUPS){
-    const got=p.id==='bag'?hasBag:owned[p.id];
-    if(got)continue;
-    if(Math.hypot(hero.x-p.x,hero.y-p.y)<44){
-      if(p.id==='bag'){hasBag=true;showToast('Found: Leather bag')}
-      else{owned[p.id]=true;showToast(hasBag?'Found: '+p.name:'Found: '+p.name+' (find a bag)')}
-      saveGame();
-    }
-  }
-}
 
 function update(dt){
-  if(toast.t>0)toast.t=Math.max(0,toast.t-dt);
-  if(resetArmed>0)resetArmed=Math.max(0,resetArmed-dt);
-  if(bag){step=0;stick=null;return}
+  // smoothly ease between standing (0) and crouching (1)
+  crouch+=((crouching?1:0)-crouch)*Math.min(1,dt*14);
+  if(Math.abs((crouching?1:0)-crouch)<0.004)crouch=crouching?1:0;
+
   let dx=(keys.ArrowRight||keys.d||0)-(keys.ArrowLeft||keys.a||0);
   let dy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
-  if(stick){dx=(stick.x-stick.ox)/45;dy=(stick.y-stick.oy)/45}
+  if(stick){
+    const jc=joyCenter();
+    dx=(stick.x-jc.x)/JOY_R;
+    dy=(stick.y-jc.y)/JOY_R;
+  }
   const len=Math.hypot(dx,dy);
   if(len<0.15){step=0;if(dirty)saveGame();return}
   if(len>1){dx/=len;dy/=len}
-  hero.x=Math.max(R,Math.min(SIZE-R,hero.x+dx*180*dt));
-  hero.y=Math.max(R,Math.min(SIZE-R,hero.y+dy*180*dt));
+
+  const speed=STAND_SPEED+(CROUCH_SPEED-STAND_SPEED)*crouch;
+  const animRate=STAND_ANIM+(CROUCH_ANIM-STAND_ANIM)*crouch;
+  hero.x=Math.max(R,Math.min(SIZE-R,hero.x+dx*speed*dt));
+  hero.y=Math.max(R,Math.min(SIZE-R,hero.y+dy*speed*dt));
   hero.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
-  step+=dt*12;
-  checkPickups();
+  step+=dt*animRate*Math.min(1,len);
+
   dirty=true;saveTimer+=dt;
   if(saveTimer>0.8)saveGame();
 }
 
 // left and right: a profile facing right, mirrored for left
-function sideFigure(x,px,py,sc,m,walk){
-  const sw=Math.sin(walk);
+function sideFigure(x,px,py,sc,m,walk,cr){
+  const sw=Math.sin(walk)*(1-cr*0.35);
   const skin='#d9a47e',shade='#b98464',line='#7d5138';
   const path=(col,d,stroke,w)=>{const p=new Path2D(d);x.fillStyle=col;x.fill(p);if(stroke){x.strokeStyle=stroke;x.lineWidth=w||0.4;x.stroke(p)}};
   const curve=(col,w,d)=>{x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d))};
   const oval=(col,cx,cy,rx,ry)=>{x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,7);x.fill()};
+
   x.save();x.translate(px,py);x.scale(sc*m,sc);
-  oval('#000a',0,0,13,4);
+  oval('#000a',0,0,13+cr*2.5,4+cr*0.5);
+
+  const hipX=-cr*2.5,hipY=-20+cr*8.5;
   const leg=(a,col)=>{
-    x.save();x.translate(0,-20);x.rotate(-a*0.42);x.translate(0,20);
-    path(col,'M-3.5 -21L3.5 -21Q4 -15 2.6 -11Q3 -7 2 -3L-2 -3Q-4 -8 -2.6 -11Q-4 -15 -3.5 -21Z',line,0.3);
-    if(gear.boots)path('#4a2f1f','M-2.8 -10L2.8 -10L2.6 -3.5Q7.5 -3 7.5 0L-2.8 0Z','#2c1b11',0.6);
-    else{path(col,'M-2 -4L2 -4Q3 -2 6.8 -1.6L6.6 .2L-2.4 .2Q-3 -1.5 -2 -4Z',line,0.3);for(let t=0;t<3;t++)curve(line,0.2,`M${5.8-t*1.1} -.8v.9`)}
-    path(gear.pants?'#22242c':'#4b4e57',gear.pants?'M-4.2 -22L4.2 -22Q4.5 -13 3 -5L-3 -5Q-4.5 -13 -4.2 -22Z':'M-4.2 -22L4.2 -22L3.8 -13L-3.8 -13Z','#15161b',0.5);
+    x.save();
+    if(cr<0.01){
+      x.translate(0,-20);x.rotate(-a*0.42);x.translate(0,20);
+      path(col,'M-3.5 -21L3.5 -21Q4 -15 2.6 -11Q3 -7 2 -3L-2 -3Q-4 -8 -2.6 -11Q-4 -15 -3.5 -21Z',line,0.3);
+      path(col,'M-2 -4L2 -4Q3 -2 6.8 -1.6L6.6 .2L-2.4 .2Q-3 -1.5 -2 -4Z',line,0.3);
+      for(let t=0;t<3;t++)curve(line,0.2,`M${5.8-t*1.1} -.8v.9`);
+      path('#4b4e57','M-4.2 -22L4.2 -22L3.8 -13L-3.8 -13Z','#15161b',0.5);
+    }else{
+      const stride=a*4.5*(1-cr*0.2);
+      const lift=Math.max(0,a)*cr*2.2;
+      const hx=hipX,hy=hipY;
+      const kx=stride*0.5+cr*5.8,ky=-11+cr*3-lift*0.5;
+      const ax=stride*0.85,ay=-3-lift;
+      // bent thigh + shin keeping foot grounded
+      path(col,`M${hx-3.4} ${hy-1}L${hx+3.4} ${hy-1}L${kx+2.8} ${ky}L${ax+2.2} ${ay}L${ax-2.1} ${ay}L${kx-2.6} ${ky}Z`,line,0.3);
+      path('#4b4e57',`M${hx-4.1} ${hy-1.5}L${hx+4.1} ${hy-1.5}L${kx+3.2} ${ky}L${kx-3.1} ${ky+1.2}Z`,'#15161b',0.5);
+      path(col,`M${ax-2} ${ay-1}L${ax+2} ${ay-1}Q${ax+3} ${ay+1} ${ax+6.8} ${ay+1.4}L${ax+6.6} ${ay+3.2}L${ax-2.4} ${ay+3.2}Q${ax-3} ${ay+1.5} ${ax-2} ${ay-1}Z`,line,0.3);
+      for(let t=0;t<3;t++)curve(line,0.2,`M${ax+5.8-t*1.1} ${ay+2.2}v.9`);
+    }
     x.restore();
   };
+
+  const drawUpper=(drawFn)=>{
+    x.save();
+    x.translate(hipX,hipY);
+    x.rotate(cr*0.26);
+    x.translate(0,20);
+    drawFn();
+    x.restore();
+  };
+
   const arm=(a,col)=>{
-    x.save();x.translate(0,-34);x.rotate(-a*0.5);x.translate(0,34);
+    x.save();x.translate(0,-34);x.rotate(-a*0.5-cr*0.18);x.translate(0,34);
     path(col,'M-3 -36Q1 -38 2.8 -34L2 -27L1.7 -21L-1.5 -21L-2.3 -28Q-3.8 -32 -3 -36Z',line,0.3);
-    if(gear.gloves)path('#3b3c4c','M-2.4 -28L2.2 -28L2.3 -21L-2.2 -21Z','#9a9ab8',0.5);
-    const glove=gear.gloves?'#3b3c4c':col,edge=gear.gloves?'#9a9ab8':line;
-    path(glove,'M-1.7 -21L1.8 -21L2 -18L-1.7 -18Z',edge,0.3);
-    for(let i=0;i<3;i++){curve(edge,1.2,`M${-0.9+i*1.05} -18.2l.1 2.6`);curve(glove,0.8,`M${-0.9+i*1.05} -18.2l.1 2.6`)}
-    curve(edge,1.4,'M1.4 -20.6q1.9 .9 1.5 2.8');curve(glove,1,'M1.4 -20.6q1.9 .9 1.5 2.8');
+    path(col,'M-1.7 -21L1.8 -21L2 -18L-1.7 -18Z',line,0.3);
+    for(let i=0;i<3;i++){curve(line,1.2,`M${-0.9+i*1.05} -18.2l.1 2.6`);curve(col,0.8,`M${-0.9+i*1.05} -18.2l.1 2.6`)}
+    curve(line,1.4,'M1.4 -20.6q1.9 .9 1.5 2.8');curve(col,1,'M1.4 -20.6q1.9 .9 1.5 2.8');
     x.restore();
   };
-  arm(-sw,shade);leg(-sw,shade);leg(sw,skin);
-  path('#8a8d96','M-4.5 -38Q2 -40 5 -34Q6.5 -30 4.5 -25L4.5 -19L-4.5 -19L-4 -28Q-6 -34 -4.5 -38Z','#5b5e67',0.5);
-  if(gear.armor){path('#2a2b36','M-5 -38Q2 -40 5.6 -34Q7 -30 5 -25L5 -19L-5 -19L-4.6 -28Q-6.5 -34 -5 -38Z','#9a9ab8',0.8);curve('#6b1020',2.5,'M-4.5 -21H4.8')}
-  path(skin,'M-2.4 -43L2.6 -43L2.4 -38Q0 -37 -2.4 -38Z',line,0.3);
-  path(skin,'M-6 -50Q-6 -55 0 -55Q6 -55 6 -49L6.2 -47.6L8 -45.2L6 -44.4Q6.4 -41 3 -40.4Q-2 -40 -4 -43Q-6 -46 -6 -50Z',line,0.35);
-  oval('#f4f1ec',3.6,-47,1,0.95);oval('#0b0b0d',4,-47,0.55,0.65);curve('#141419',0.7,'M2.2 -49.1q1.6 -.8 3.2 0');
-  curve('#8e4f43',0.6,'M3.6 -42.4h1.8');oval(skin,-1.2,-46.4,1.5,2.1);curve(line,0.35,'M-.8 -47.6q-1.4 1 0 2.4');
-  path('#141419','M7 -52L4.5 -51.5L4 -53L1 -50.5L.5 -48.5L-2.5 -49L-3 -43.5L-5 -45L-6 -41.5Q-9 -47 -8 -52L-6 -53Q-5 -58 1 -57.5L3 -59L4 -56.5L8 -55.5L6 -54.5Z','#050508',0.5);
-  curve('#383846',0.5,'M-4 -54q3 -2 7 -.5M-6 -50q0 -2 2 -3');
-  if(gear.cloak)path('#17171f',`M-3 -38L2 -37L-2 -20L-4 -6L${-13-Math.abs(sw)*3} -5Q-9 -22 -3 -38Z`,'#6f6f8c',0.8);
-  arm(sw,skin);
-  if(gear.sword){x.save();x.translate(0,-34);x.rotate(-sw*0.5);x.translate(0,34);
-    path('#dfeaff','M2 -19.5L20 -33L23 -34L22 -31L3 -17.5Z','#8fa4c8',0.4);curve('#8a6a3a',1.8,'M.5 -23L5 -16M2.5 -19L-2 -16');x.restore()}
+
+  drawUpper(()=>arm(-sw,shade));
+  leg(-sw,shade);
+  leg(sw,skin);
+  drawUpper(()=>{
+    path('#8a8d96','M-4.5 -38Q2 -40 5 -34Q6.5 -30 4.5 -25L4.5 -19L-4.5 -19L-4 -28Q-6 -34 -4.5 -38Z','#5b5e67',0.5);
+    path(skin,'M-2.4 -43L2.6 -43L2.4 -38Q0 -37 -2.4 -38Z',line,0.3);
+    path(skin,'M-6 -50Q-6 -55 0 -55Q6 -55 6 -49L6.2 -47.6L8 -45.2L6 -44.4Q6.4 -41 3 -40.4Q-2 -40 -4 -43Q-6 -46 -6 -50Z',line,0.35);
+    oval('#f4f1ec',3.6,-47,1,0.95);oval('#0b0b0d',4,-47,0.55,0.65);curve('#141419',0.7,'M2.2 -49.1q1.6 -.8 3.2 0');
+    curve('#8e4f43',0.6,'M3.6 -42.4h1.8');oval(skin,-1.2,-46.4,1.5,2.1);curve(line,0.35,'M-.8 -47.6q-1.4 1 0 2.4');
+    path('#141419','M7 -52L4.5 -51.5L4 -53L1 -50.5L.5 -48.5L-2.5 -49L-3 -43.5L-5 -45L-6 -41.5Q-9 -47 -8 -52L-6 -53Q-5 -58 1 -57.5L3 -59L4 -56.5L8 -55.5L6 -54.5Z','#050508',0.5);
+    curve('#383846',0.5,'M-4 -54q3 -2 7 -.5M-6 -50q0 -2 2 -3');
+    arm(sw,skin);
+  });
   x.restore();
 }
 
 // an adult man, drawn around the point between his feet
-function figure(x,px,py,sc,dir,walk){
-  if(dir==='left'||dir==='right')return sideFigure(x,px,py,sc,dir==='left'?-1:1,walk);
-  const back=dir==='up',sw=Math.sin(walk)*1.2;
+function figure(x,px,py,sc,dir,walk,cr=0){
+  if(dir==='left'||dir==='right')return sideFigure(x,px,py,sc,dir==='left'?-1:1,walk,cr);
+  const back=dir==='up',sw=Math.sin(walk)*(1.2-cr*0.45);
   const skin='#d9a47e',shade='#b98464',line='#7d5138';
   const path=(col,d,stroke,w)=>{const p=new Path2D(d);x.fillStyle=col;x.fill(p);if(stroke){x.strokeStyle=stroke;x.lineWidth=w||0.4;x.stroke(p)}};
   const curve=(col,w,d)=>{x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d))};
   const oval=(col,cx,cy,rx,ry,rot)=>{x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,rx,ry,rot||0,0,7);x.fill()};
+
   x.save();x.translate(px,py);x.scale(sc*(back?-1:1),sc);
-  const cloak=()=>path('#17171f',`M-9 -38L9 -38L13 -7L5 -10L0 ${-5-sw}L-5 -10L-13 -7Z`,'#6f6f8c',0.8);
-  oval('#000a',0,0,16,4);
-  if(gear.cloak&&!back)cloak();
+  oval('#000a',0,0,16+cr*2.8,4+cr*0.6);
+
+  const drop=cr*9.5,spread=cr*2.4,kneeOut=cr*2.2;
   // legs and feet
   for(const [m,dx,col] of [[-1,-sw,shade],[1,sw,skin]]){
-    x.save();x.translate(0,-Math.max(0,m*Math.sin(walk))*2.5);x.scale(m,1);const f=dx*m*0.3;
-    path(col,`M1 -21L8 -21Q9 -15 ${7+f*0.5} -11Q${8.5+f} -8 ${6+f} -3L${3+f} -3Q${2+f} -8 ${3+f*0.5} -11Q1 -15 1 -21Z`,line,0.3);
-    curve(line,0.35,`M${3.6+f*0.5} -11q1.3 .8 2.6 0`);
-    if(gear.boots){
-      path('#4a2f1f',`M${2+f} -10L${8+f} -10L${7+f} -3Q${11+f} -2.5 ${11+f} 0L${2.5+f} 0Z`,'#2c1b11',0.6);
-      curve('#8a6a3a',0.7,`M${2.5+f} -8H${7.8+f}M${3+f} -5.5H${7.3+f}`);
-    }else{
-      path(col,`M${3+f} -4L${6+f} -4Q${8+f} -2 ${10.5+f} -1.6L${10+f} .2L${3+f} .2Q${2.2+f} -1.5 ${3+f} -4Z`,line,0.3);
-      for(let t=0;t<(back?0:5);t++){const r=1.05-t*0.12;oval(col,10.6+f-t*1.25,0.2+(t?0:-0.2),r*0.75,r);curve(line,0.2,`M${10+f-t*1.25} ${-0.6+t*0.05}v1.2`)}
+    const lift=Math.max(0,m*Math.sin(walk))*(2.5-cr*0.9);
+    x.save();x.translate(0,-lift);x.scale(m,1);const f=dx*m*0.3;
+    const hy=-21+drop,ky=-11+drop*0.45,kx=7+f*0.5+spread+kneeOut;
+    path(col,`M${1+spread*0.4} ${hy}L${8+spread*0.4} ${hy}Q${9+spread+kneeOut} ${ky-1} ${kx} ${ky}Q${8.5+f+spread*0.6} -8 ${6+f+spread*0.4} -3L${3+f+spread*0.4} -3Q${2+f+spread*0.4} -8 ${3+f*0.5+spread*0.7+kneeOut*0.5} ${ky}Q${1+spread*0.4} ${ky-2} ${1+spread*0.4} ${hy}Z`,line,0.3);
+    curve(line,0.35,`M${3.6+f*0.5+spread*0.6+kneeOut*0.3} ${ky}q1.3 .8 2.6 0`);
+    path(col,`M${3+f+spread*0.4} -4L${6+f+spread*0.4} -4Q${8+f+spread*0.4} -2 ${10.5+f+spread*0.4} -1.6L${10+f+spread*0.4} .2L${3+f+spread*0.4} .2Q${2.2+f+spread*0.4} -1.5 ${3+f+spread*0.4} -4Z`,line,0.3);
+    for(let t=0;t<(back?0:5);t++){
+      const r=1.05-t*0.12;
+      oval(col,10.6+f+spread*0.4-t*1.25,0.2+(t?0:-0.2),r*0.75,r);
+      curve(line,0.2,`M${10+f+spread*0.4-t*1.25} ${-0.6+t*0.05}v1.2`);
     }
-    path(gear.pants?'#22242c':'#4b4e57',gear.pants?`M0 -22L9 -22Q9.5 -14 ${8+f} -5L${2+f} -5Q1 -14 0 -18Z`:`M0 -22L9 -22L${8.6+f*0.3} -13L${1.6+f*0.3} -13L0 -18Z`,'#15161b',0.5);
+    path('#4b4e57',`M0 ${hy-1}L${9+spread*0.5} ${hy-1}L${8.6+f*0.3+spread+kneeOut*0.4} ${ky-2}L${1.6+f*0.3+spread*0.5} ${ky-2}L0 ${hy+3}Z`,'#15161b',0.5);
     x.restore();
   }
+
   // arm with a hand: palm, four fingers and a thumb
   const arm=(m,dx,col)=>{
-    x.save();x.scale(m,1);const f=dx*m,hx=13+f,hy=-21;
+    x.save();x.scale(m,1);const f=dx*m,hx=13+f+cr*2.2,hy=-21+cr*1.5;
     path(col,`M7 -36Q12 -37 12.5 -32Q13.5 -29 12.8 -27L${hx+1.6} ${hy}L${hx-1.6} ${hy+0.3}L9 -28Q8.6 -31 7 -33Z`,line,0.3);
     curve(shade,0.5,'M9.5 -33q2 1.5 1.5 4');
-    const glove=gear.gloves?'#3b3c4c':col,edge=gear.gloves?'#9a9ab8':line;
-    if(gear.gloves)path('#3b3c4c',`M9.8 -28L13.4 -28L${hx+2.2} ${hy}L${hx-2.2} ${hy+0.4}Z`,'#9a9ab8',0.5);
-    path(glove,`M${hx-1.8} ${hy}L${hx+1.8} ${hy-0.2}L${hx+2} ${hy+2.8}L${hx-1.8} ${hy+3}Z`,edge,0.3);
+    path(col,`M${hx-1.8} ${hy}L${hx+1.8} ${hy-0.2}L${hx+2} ${hy+2.8}L${hx-1.8} ${hy+3}Z`,line,0.3);
     for(let i=0;i<4;i++){const fx=hx-1.4+i*1.02,len=i==1||i==2?3.1:2.5;
-      curve(edge,1.2,`M${fx} ${hy+2.6}l${0.1*i-0.1} ${len}`);curve(glove,0.8,`M${fx} ${hy+2.6}l${0.1*i-0.1} ${len}`)}
-    curve(edge,1.5,`M${hx+1.5} ${hy+0.6}q2.2 .8 1.9 3`);curve(glove,1.1,`M${hx+1.5} ${hy+0.6}q2.2 .8 1.9 3`);
+      curve(line,1.2,`M${fx} ${hy+2.6}l${0.1*i-0.1} ${len}`);curve(col,0.8,`M${fx} ${hy+2.6}l${0.1*i-0.1} ${len}`)}
+    curve(line,1.5,`M${hx+1.5} ${hy+0.6}q2.2 .8 1.9 3`);curve(col,1.1,`M${hx+1.5} ${hy+0.6}q2.2 .8 1.9 3`);
     x.restore();
   };
+
+  // upper body drops down during crouch
+  x.save();
+  x.translate(0,drop);
   arm(-1,sw,shade);
   path('#8a8d96','M-9 -37Q-4 -39 -3 -38Q0 -34 3 -38Q4 -39 9 -37L8 -31Q7 -27 6.5 -19L-6.5 -19Q-7 -27 -8 -31Z','#5b5e67',0.5);
   path(skin,'M-3 -38Q0 -34 3 -38L2.6 -40L-2.6 -40Z');
   if(!back)curve('#6d7079',0.6,'M-6 -31q3 2 6 0q3 2 6 0M0 -30v9M-5 -20h10');
-  if(gear.armor){
-    path('#2a2b36','M-10 -37L-4 -38L0 -34L4 -38L10 -37L8 -26L6.5 -19L-6.5 -19L-8 -26Z','#9a9ab8',0.8);
-    if(!back)curve('#9a9ab8',0.8,'M0 -33V-20M-7 -29q3.5 2.5 7 0q3.5 2.5 7 0');curve('#6b1020',2.5,'M-6 -21H6');
-    oval('#3b3c4c',-9.5,-35.5,4,3.4);oval('#3b3c4c',9.5,-35.5,4,3.4);
-  }
   // neck and head
   path(skin,'M-2.6 -42L2.6 -42L2.8 -38Q0 -36.5 -2.8 -38Z',line,0.3);
   oval(skin,-6.6,-47,1.5,2.2);oval(skin,6.9,-47,1.3,2);curve(line,0.35,'M-7 -48q-.8 1.2 .3 2.2');
   path(skin,'M-6.6 -50Q-7 -44 -3.5 -41.5Q0 -39.6 3.8 -41.5Q7 -44 6.8 -50Q6 -55 0 -55Q-6 -55 -6.6 -50Z',line,0.35);
   if(!back){
-  for(const ex of [-1.6,3.6]){
-    oval('#f4f1ec',ex,-47,1.55,0.95);oval('#3a4a63',ex+0.3,-47,0.8,0.8);oval('#0b0b0d',ex+0.4,-47,0.4,0.4);oval('#fff',ex+0.6,-47.3,0.2,0.2);
-    curve('#2a1a12',0.35,`M${ex-1.6} -47.3q1.6 -1.2 3.2 0`);curve('#141419',0.7,`M${ex-1.8} -49.2q1.8 -.9 3.5 -.1`);
-  }
-  curve(line,0.45,'M1.4 -46.4L2.4 -44L1 -43.6');curve('#8e4f43',0.7,'M-.6 -42.1q1.7 .7 3.4 0');
+    for(const ex of [-1.6,3.6]){
+      oval('#f4f1ec',ex,-47,1.55,0.95);oval('#3a4a63',ex+0.3,-47,0.8,0.8);oval('#0b0b0d',ex+0.4,-47,0.4,0.4);oval('#fff',ex+0.6,-47.3,0.2,0.2);
+      curve('#2a1a12',0.35,`M${ex-1.6} -47.3q1.6 -1.2 3.2 0`);curve('#141419',0.7,`M${ex-1.8} -49.2q1.8 -.9 3.5 -.1`);
+    }
+    curve(line,0.45,'M1.4 -46.4L2.4 -44L1 -43.6');curve('#8e4f43',0.7,'M-.6 -42.1q1.7 .7 3.4 0');
   }
   if(back){
     path('#141419','M-7.6 -48Q-9 -57 -1 -57.5L2 -59L3 -56.5L7.5 -56L6.5 -54Q9 -50 7 -44L5 -45L3 -41L1 -43.5L-2 -41L-3.5 -44L-6 -42Z','#050508',0.5);
     curve('#383846',0.5,'M-4 -54q3 -2 6 -1M-5 -50q1 3 0 5M2 -51q1 3 0 5');
   }else{
-  path('#141419','M-7.4 -46L-8.4 -52L-6 -52Q-6 -58 0 -57.5L2 -59L3 -56.5L7 -57.5L6.5 -55Q9.5 -53 8 -47L6.6 -50L5.5 -53L2.5 -50.5L2 -53L-2 -50.5L-2 -52.5L-5 -49.5L-5.6 -46.5Z','#050508',0.5);
-  curve('#383846',0.5,'M-4 -54q3 -2 6 -1M3 -54q2 0 3.5 2');
+    path('#141419','M-7.4 -46L-8.4 -52L-6 -52Q-6 -58 0 -57.5L2 -59L3 -56.5L7 -57.5L6.5 -55Q9.5 -53 8 -47L6.6 -50L5.5 -53L2.5 -50.5L2 -53L-2 -50.5L-2 -52.5L-5 -49.5L-5.6 -46.5Z','#050508',0.5);
+    curve('#383846',0.5,'M-4 -54q3 -2 6 -1M3 -54q2 0 3.5 2');
   }
   arm(1,-sw,skin);
-  if(gear.cloak&&back)cloak();
-  if(gear.sword){
-    const hx=13-sw,hy=-19;
-    path('#dfeaff',`M${hx+0.5} ${hy-2}L${hx+13} ${hy-23}L${hx+15.5} ${hy-25}L${hx+15} ${hy-21.5}L${hx+2.5} ${hy-1}Z`,'#8fa4c8',0.4);
-    curve('#8a6a3a',1.8,`M${hx-2} ${hy-3}L${hx+5} ${hy+1}M${hx+1} ${hy-1}L${hx-2} ${hy+4}`);
-  }
+  x.restore();
   x.restore();
 }
-function drawHero(){figure(g,hero.x,hero.y+15,1.25,hero.dir||'down',step)}
 
-// bag button and menu are drawn on the canvas so they turn with the game
-const bagButton=()=>({x:W-86,y:12,w:74,h:40});
-function panel(){const w=Math.min(460,W-20),h=Math.min(330,H-70);return{x:(W-w)/2,y:60,w,h,row:(h-12)/ITEMS.length}}
-const resetBtn=p=>({x:p.x+14,y:p.y+p.h-38,w:p.w*0.4-28,h:28});
-const inside=(q,r)=>q.x>=r.x&&q.x<=r.x+r.w&&q.y>=r.y&&q.y<=r.y+r.h;
-function tapUI(q){
-  if(!hasBag)return false;
-  if(inside(q,bagButton())){bag=!bag;resetArmed=0;document.getElementById('hint').style.display='none';return true}
-  if(!bag)return false;
-  const p=panel();
-  if(!inside(q,p)){bag=false;resetArmed=0;return true}
-  if(inside(q,resetBtn(p))){
-    if(resetArmed>0)resetGame();
-    else resetArmed=3;
-    return true;
-  }
-  const i=Math.floor((q.y-p.y-6)/p.row);
-  if(q.x>=p.x+p.w*0.4&&ITEMS[i]){
-    const k=ITEMS[i][0];
-    if(owned[k]){gear[k]=!gear[k];saveGame()}
-    else showToast('Not found yet');
-  }
-  return true;
-}
-function box(r,fill,stroke){g.fillStyle=fill;g.strokeStyle=stroke||'#8c8ca8';g.lineWidth=1;g.fillRect(r.x,r.y,r.w,r.h);g.strokeRect(r.x,r.y,r.w,r.h)}
-function drawPickupIcon(p,bob){
-  g.save();g.translate(p.x,p.y+bob);
-  g.fillStyle='#000a';g.beginPath();g.ellipse(0,14-bob,18,6,0,0,7);g.fill();
-  const halo=g.createRadialGradient(0,0,2,0,0,34);
-  halo.addColorStop(0,p.col+'66');halo.addColorStop(1,'#0000');
-  g.fillStyle=halo;g.beginPath();g.arc(0,0,34,0,7);g.fill();
-  g.lineWidth=1.8;g.strokeStyle='#111';
-  if(p.id==='bag'){
-    g.fillStyle='#6e4324';g.strokeStyle='#d69a5c';
-    g.beginPath();g.roundRect(-12,-7,24,18,5);g.fill();g.stroke();
-    g.beginPath();g.moveTo(-12,-2);g.quadraticCurveTo(0,6,12,-2);g.stroke();
-    g.fillStyle='#d69a5c';g.fillRect(-3,1,6,5);
-    g.beginPath();g.arc(0,-7,7,Math.PI,0);g.stroke();
-  }else if(p.id==='sword'){
-    g.fillStyle='#dfeaff';g.strokeStyle='#8fa4c8';
-    g.beginPath();g.moveTo(-14,10);g.lineTo(10,-14);g.lineTo(15,-15);g.lineTo(14,-10);g.lineTo(-10,14);g.closePath();g.fill();g.stroke();
-    g.strokeStyle='#c49a52';g.lineWidth=3.2;g.beginPath();g.moveTo(-12,2);g.lineTo(-2,12);g.moveTo(-7,7);g.lineTo(-14,14);g.stroke();
-  }else if(p.id==='armor'){
-    g.fillStyle='#2a2b36';g.strokeStyle='#c84b62';
-    g.beginPath();g.moveTo(-12,-10);g.lineTo(-4,-12);g.lineTo(0,-7);g.lineTo(4,-12);g.lineTo(12,-10);g.lineTo(10,11);g.lineTo(-10,11);g.closePath();g.fill();g.stroke();
-  }else if(p.id==='cloak'){
-    g.fillStyle='#1b1a28';g.strokeStyle='#9c8de0';
-    g.beginPath();g.moveTo(-7,-12);g.lineTo(7,-12);g.lineTo(14,12);g.lineTo(0,7);g.lineTo(-14,12);g.closePath();g.fill();g.stroke();
-  }else if(p.id==='boots'){
-    g.fillStyle='#4a2f1f';g.strokeStyle='#c48a5a';
-    g.beginPath();g.roundRect(-12,-8,8,18,2);g.roundRect(-12,4,15,7,3);g.fill();g.stroke();
-    g.beginPath();g.roundRect(2,-8,8,18,2);g.roundRect(2,4,13,7,3);g.fill();g.stroke();
-  }else if(p.id==='pants'){
-    g.fillStyle='#252936';g.strokeStyle='#8e97b8';
-    g.beginPath();g.moveTo(-10,-11);g.lineTo(10,-11);g.lineTo(11,12);g.lineTo(3,12);g.lineTo(0,-1);g.lineTo(-3,12);g.lineTo(-11,12);g.closePath();g.fill();g.stroke();
-  }else if(p.id==='gloves'){
-    g.fillStyle='#3b3c4c';g.strokeStyle='#b0b0d0';
-    g.beginPath();g.roundRect(-12,-8,9,18,3);g.roundRect(3,-8,9,18,3);g.fill();g.stroke();
+function drawHero(){figure(g,hero.x,hero.y+15,1.25,hero.dir||'down',step,crouch)}
+
+function drawControls(){
+  g.save();
+  // crouch button on the left above the joystick
+  const cb=crouchBtn();
+  g.fillStyle=crouching?'#4a1220ee':'#15151dcc';
+  g.strokeStyle=crouching?'#e07b8d':'#8c8ca8bb';
+  g.lineWidth=1.8;
+  g.beginPath();g.arc(cb.x,cb.y,cb.r,0,7);g.fill();g.stroke();
+
+  // clean silhouette icon (standing vs crouching)
+  g.save();g.translate(cb.x,cb.y+2);
+  g.fillStyle=crouching?'#ffe8ec':'#e6e6f0';
+  g.strokeStyle=crouching?'#ffe8ec':'#e6e6f0';
+  g.lineCap='round';g.lineJoin='round';g.lineWidth=3.2;
+  if(crouching){
+    g.beginPath();g.arc(2,-9,3.6,0,7);g.fill();
+    g.beginPath();g.moveTo(1,-4);g.lineTo(-4,3);g.lineTo(3,6);g.lineTo(1,12);g.stroke();
+    g.lineWidth=2.4;g.beginPath();g.moveTo(-1,-1);g.lineTo(6,2);g.stroke();
+  }else{
+    g.beginPath();g.arc(0,-12,3.6,0,7);g.fill();
+    g.beginPath();g.moveTo(0,-7);g.lineTo(0,2);g.lineTo(-4,11);g.moveTo(0,2);g.lineTo(4,11);g.stroke();
+    g.lineWidth=2.4;g.beginPath();g.moveTo(-5,-2);g.lineTo(5,-2);g.stroke();
   }
   g.restore();
-}
-function drawUI(){
-  g.save();
-  if(hasBag){
-    g.textAlign='center';g.textBaseline='middle';g.font='15px system-ui,sans-serif';
-    const b=bagButton();box(b,'#15151dee');g.fillStyle='#fff';g.fillText(bag?'Close':'Bag',b.x+b.w/2,b.y+b.h/2);
-    if(bag){
-      const p=panel(),found=ITEMS.filter(([k])=>owned[k]).length;
-      box(p,'#0c0c12f2');
-      g.fillStyle='#c9c9dc';g.font='13px system-ui,sans-serif';
-      g.fillText('Found '+found+'/'+ITEMS.length,p.x+p.w*0.2,p.y+22);
-      figure(g,p.x+p.w*0.2,p.y+p.h-52,Math.min((p.h-95)/60,p.w/145),'down',0);
-      const rb=resetBtn(p);
-      box(rb,resetArmed>0?'#6b1020':'#1b1b25',resetArmed>0?'#e07b8d':'#626278');
-      g.fillStyle='#fff';g.font='12px system-ui,sans-serif';
-      g.fillText(resetArmed>0?'Tap again':'Reset',rb.x+rb.w/2,rb.y+rb.h/2);
-      g.font='14px system-ui,sans-serif';
-      ITEMS.forEach(([k,name],i)=>{
-        const r={x:p.x+p.w*0.4,y:p.y+6+i*p.row+2,w:p.w*0.6-8,h:p.row-4};
-        if(!owned[k]){
-          box(r,'#14141c','#3a3a4a');
-          g.fillStyle='#737388';g.fillText('???',r.x+r.w/2,r.y+r.h/2);
-        }else{
-          box(r,gear[k]?'#4a1220':'#1b1b25');
-          g.fillStyle='#fff';g.fillText((gear[k]?'✓ ':'')+name,r.x+r.w/2,r.y+r.h/2);
-        }
-      });
-    }
+
+  g.font='600 10px system-ui,sans-serif';
+  g.textAlign='center';g.textBaseline='top';
+  g.fillStyle=crouching?'#f5b5c0':'#c8c8dc';
+  g.fillText('CROUCH',cb.x,cb.y+cb.r+5);
+
+  // fixed joystick at bottom-left
+  const jc=joyCenter();
+  g.fillStyle='#11111899';
+  g.strokeStyle='#8c8ca877';
+  g.lineWidth=1.8;
+  g.beginPath();g.arc(jc.x,jc.y,JOY_R,0,7);g.fill();g.stroke();
+
+  // subtle direction ticks
+  g.strokeStyle='#ffffff28';g.lineWidth=2;
+  for(const [tx,ty] of [[0,-1],[1,0],[0,1],[-1,0]]){
+    g.beginPath();
+    g.moveTo(jc.x+tx*(JOY_R-11),jc.y+ty*(JOY_R-11));
+    g.lineTo(jc.x+tx*(JOY_R-5),jc.y+ty*(JOY_R-5));
+    g.stroke();
   }
-  if(toast.t>0){
-    const alpha=Math.min(1,toast.t*1.6);
-    g.globalAlpha=alpha;
-    g.font='14px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
-    const tw=Math.min(W-32,g.measureText(toast.text).width+32),tx=(W-tw)/2,ty=H-52;
-    g.fillStyle='#0c0c12dd';g.strokeStyle='#8c8ca8';g.lineWidth=1;
-    g.beginPath();g.roundRect(tx,ty,tw,34,17);g.fill();g.stroke();
-    g.fillStyle='#fff';g.fillText(toast.text,W/2,ty+17);
+
+  let kx=jc.x,ky=jc.y;
+  if(stick){
+    const dx=stick.x-jc.x,dy=stick.y-jc.y,k=Math.min(1,JOY_R/(Math.hypot(dx,dy)||1));
+    kx=jc.x+dx*k;ky=jc.y+dy*k;
   }
+  g.fillStyle=stick?'#ffffffaa':'#ffffff55';
+  g.strokeStyle='#ffffff44';g.lineWidth=1.2;
+  g.beginPath();g.arc(kx,ky,KNOB_R,0,7);g.fill();g.stroke();
   g.restore();
 }
 
@@ -363,34 +347,15 @@ function draw(){
   for(const o of cracks)if(seen(o,60)){const ex=Math.cos(o.a)*o.l,ey=Math.sin(o.a)*o.l*0.5;g.moveTo(o.x,o.y);g.lineTo(o.x+ex*0.5,o.y+ey*0.5+4);g.lineTo(o.x+ex,o.y+ey)}
   g.stroke();
   g.strokeStyle='#5c0d1b';g.lineWidth=10;g.strokeRect(0,0,SIZE,SIZE);
-  const bob=Math.sin(t*3)*4;
-  for(const p of PICKUPS){
-    const got=p.id==='bag'?hasBag:owned[p.id];
-    if(!got&&seen(p,60))drawPickupIcon(p,bob);
-  }
   drawHero();
   g.restore();
   // darkness around the hero
   const hx=(hero.x-cx)*ZOOM,hy=(hero.y-cy)*ZOOM,v=g.createRadialGradient(hx,hy,60,hx,hy,Math.max(W,H)*0.65);
   v.addColorStop(0,'#0000');v.addColorStop(1,'#000e');g.fillStyle=v;g.fillRect(0,0,W,H);
-  // subtle beacon glow so uncollected pickups stay discoverable through the dark
-  for(const p of PICKUPS){
-    const got=p.id==='bag'?hasBag:owned[p.id];
-    if(got||!seen(p,60))continue;
-    const px=(p.x-cx)*ZOOM,py=(p.y+bob-cy)*ZOOM,pulse=0.45+0.25*Math.sin(t*3+p.x);
-    const gl=g.createRadialGradient(px,py,1,px,py,24);
-    gl.addColorStop(0,p.col+Math.round(pulse*200).toString(16).padStart(2,'0'));gl.addColorStop(1,'#0000');
-    g.fillStyle=gl;g.beginPath();g.arc(px,py,24,0,7);g.fill();
-  }
   g.fillStyle='#b9b4c4';g.globalAlpha=0.5;
   for(const a of ash){const px=((a.x*W+t*12*a.v+Math.sin(t+a.y*9)*10)%W+W)%W,py=((a.y*H+t*22*a.v)%H+H)%H;g.beginPath();g.arc(px,py,a.r,0,7);g.fill()}
   g.globalAlpha=1;
-  drawUI();
-  if(stick){
-    const dx=stick.x-stick.ox,dy=stick.y-stick.oy,k=Math.min(1,45/(Math.hypot(dx,dy)||1));
-    g.fillStyle='#fff2';g.beginPath();g.arc(stick.ox,stick.oy,45,0,7);g.fill();
-    g.fillStyle='#fff6';g.beginPath();g.arc(stick.ox+dx*k,stick.oy+dy*k,20,0,7);g.fill();
-  }
+  drawControls();
 }
 
 function loop(t){
