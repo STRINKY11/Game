@@ -109,23 +109,33 @@ const ash=Array.from({length:70},()=>({x:rnd(),y:rnd(),v:0.4+rnd(),r:0.6+rnd()*1
 
 function getState(){return{hero:{x:hero.x,y:hero.y,dir:hero.dir||'down'}}}
 function applyState(d){
-  if(!d||typeof d!=='object')return;
-  if(d.hero&&typeof d.hero.x==='number'&&typeof d.hero.y==='number'){
-    hero.x=Math.max(R,Math.min(SIZE-R,d.hero.x));
-    hero.y=Math.max(R,Math.min(SIZE-R,d.hero.y));
-    hero.dir=d.hero.dir||'down';
-  }else if(typeof d.x==='number'&&typeof d.y==='number'){
-    hero.x=Math.max(R,Math.min(SIZE-R,d.x));
-    hero.y=Math.max(R,Math.min(SIZE-R,d.y));
-    hero.dir=d.dir||'down';
-  }
+  if(!d||typeof d!=='object')return false;
+  // Accept the current versioned format and older saves from previous builds.
+  const state=d.hero&&typeof d.hero==='object'?d.hero:d;
+  if(!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
+  hero.x=clampV(state.x,R,SIZE-R);
+  hero.y=clampV(state.y,R,SIZE-R);
+  hero.dir=['up','down','left','right'].includes(state.dir)?state.dir:'down';
+  return true;
 }
 function saveGame(){
   dirty=false;saveTimer=0;
-  try{localStorage.setItem(SAVE_KEY,JSON.stringify(getState()))}catch(_){}
+  try{
+    const data={version:1,savedAt:Date.now(),hero:getState().hero};
+    localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+    return true;
+  }catch(_){
+    // Keep the game playable even when browser storage is blocked or full.
+    return false;
+  }
 }
 function loadGame(){
-  try{const raw=localStorage.getItem(SAVE_KEY);if(raw)applyState(JSON.parse(raw))}catch(_){}
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    if(!raw)return false;
+    const data=JSON.parse(raw);
+    return applyState(data);
+  }catch(_){return false}
 }
 
 const lerp=(a,b,t)=>a+(b-a)*t;
