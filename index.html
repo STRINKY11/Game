@@ -28,7 +28,7 @@ let hero={x:SIZE/2,y:SIZE/2,dir:'down',vx:0,vy:0};
 let stick=null,step=0,last=0,W=0,H=0;
 const zoomPointers=new Map();
 let pinchDistance=0;
-let crouching=false,running=false,brakeTime=0;
+let crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
 let crouch=0,runBlend=0,moveBlend=0;
 let lastStickAngle=null,lastSpinMoveAt=0,spinTime=0,spinArc=0,spinAngle=0;
 let dizzyTime=0,dizzyDuration=0,dizzyBubbleTime=0,fallTime=0,fallTriggered=false;
@@ -72,8 +72,12 @@ c.addEventListener('pointerdown',e=>{
   const cb=crouchBtn();
   if(Math.hypot(q.x-cb.x,q.y-cb.y)<=cb.r+12){
     crouching=!crouching;
-    if(crouching)running=false;
-    brakeTime=0;
+    brakeTime=0;riseTime=0;
+    const speed=Math.hypot(hero.vx,hero.vy);
+    if(crouching&&speed>WALK_SPEED*1.25){
+      slideTime=0.5*Math.min(1,speed/RUN_SPEED);impact=1;
+      running=false;sprintBlock=true;
+    }else slideTime=0;
     document.getElementById('hint').style.display='none';
     return;
   }
@@ -152,7 +156,7 @@ addEventListener('keydown',e=>{
   if(e.key.startsWith('Arrow'))e.preventDefault();
 });
 addEventListener('keyup',e=>keys[e.key]=0);
-addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null;zoomPointers.clear();pinchDistance=0;lastStickAngle=null;lastSpinMoveAt=0;spinTime=0;spinArc=0;spinAngle=0;running=false;brakeTime=0});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null;zoomPointers.clear();pinchDistance=0;lastStickAngle=null;lastSpinMoveAt=0;spinTime=0;spinArc=0;spinAngle=0;running=false;brakeTime=slideTime=riseTime=0});
 
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const place=(n,extra)=>Array.from({length:n},()=>({x:40+rnd()*(SIZE-80),y:40+rnd()*(SIZE-80),...extra()}));
@@ -216,12 +220,18 @@ function update(dt){
     iy=(stick.y-jc.y)/JOY_R;
   }
   if(brakeTime>0)brakeTime-=dt;
-  // Sprint only while the joystick is pulled beyond its visible circle.
-  const wasRunning=running;
-  running=!!stick&&Math.hypot(ix,iy)>1.1&&dizzyTime===0&&fallTime===0;
-  if(running){crouching=false;brakeTime=0}
-  else if(wasRunning&&!stick)brakeTime=0.4;
-  else if(stick&&Math.hypot(ix,iy)>=0.15)brakeTime=0;
+  const wasRunning=running,far=Math.hypot(ix,iy);
+  if(!stick||far<=1)sprintBlock=false;
+  if(slideTime>0)slideTime-=dt;
+  if(riseTime>0)riseTime-=dt;
+  impact=Math.max(0,impact-dt*5);
+  running=!!stick&&!sprintBlock&&slideTime<=0&&far>(crouching?1.3:1.1)&&dizzyTime===0&&fallTime===0;
+  if(running){
+    if(crouching){crouching=false;riseTime=0.26;impact=0.6}
+    brakeTime=0;
+  }else if(wasRunning&&!stick&&!crouching){brakeTime=0.45;impact=0.7}
+  else if(stick&&far>=0.15)brakeTime=0;
+  if(slideTime>0){ix=0;iy=0}
   const ilen=Math.hypot(ix,iy);
   let moving=ilen>=0.15;
   if(moving){
@@ -252,8 +262,8 @@ function update(dt){
   // velocity with real inertia (heavier drift while running)
   const targetSpd=fallTime>0?0:dizzyTime>0?WALK_SPEED*0.3:crouching?CROUCH_SPEED:(running?RUN_SPEED:WALK_SPEED);
   const tvx=ix*targetSpd,tvy=iy*targetSpd;
-  const accel=running?7.2:(crouching?12:14);
-  const drag=fallTime>0?10:brakeTime>0?4.5:(crouching?18:13);
+  const accel=riseTime>0?2.5:running?4.2:(crouching?7:8.5);
+  const drag=fallTime>0?10:slideTime>0?3.6:brakeTime>0?3.8:(crouching?11:9);
   const rate=moving?accel:drag;
 
   const prevVx=hero.vx,prevVy=hero.vy;
@@ -348,6 +358,7 @@ function update(dt){
     }
   }
   wasRunMoving=runMoving;
+  if(slideTime>0&&Math.random()<dt*30)spawnDust(hero.x-hero.vx*0.05+(Math.random()-0.5)*16,hero.y+17,-hero.vx*0.1,-6-Math.random()*10,4+Math.random()*4,0.45);
   if(brakeTime>0.2&&speedNow>25&&Math.random()<dt*22)spawnDust(hero.x+hero.vx*0.08+(Math.random()-0.5)*14,hero.y+16,hero.vx*0.1,-8-Math.random()*12,4+Math.random()*4,0.45);
 
   for(let i=dust.length-1;i>=0;i--){
@@ -712,6 +723,7 @@ function spriteFrame(view,anim,i,blink,expression='normal'){
   const brake=anim==='brake';
   const low=anim==='crouch'||anim==='sneak';
   const run=anim==='sprint';
+  const slide=anim==='slide',rise=anim==='rise';
   let bob=0;
   if(anim==='idle')bob=i===1?1:0;
   if(anim==='walk')bob=Math.abs(sn)>0.5?0:1;
@@ -720,7 +732,49 @@ function spriteFrame(view,anim,i,blink,expression='normal'){
   const drop=(low?5:0)+bob+(run&&view!=='side'?1:0), lean=view==='side'?(run?3:brake?-3:low?1:0):0;
   const reach=run?6:anim==='walk'?3:anim==='sneak'?2:0;
   const floor=32;
-  if(view==='side'){
+  let headX=null,headY=null;
+  if(slide||rise){
+    const limb=(x1,y1,x2,y2,w,h,col)=>{
+      for(let k=0;k<=10;k++)R(Math.round(x1+(x2-x1)*k/10),Math.round(y1+(y2-y1)*k/10),w,h,col);
+    };
+    const up=rise?[0,3,6][i]:0;
+    if(view==='side'){
+      const stepX=anim==='sneak'?[3,0,-3,0][i]:0;
+      const liftN=anim==='sneak'&&i===1?2:0,liftF=anim==='sneak'&&i===3?2:0;
+      let hip,shoulder,near,far,hand;
+      if(slide){hip=[11,27];shoulder=[8,21];near=[[17,27],[23,29]];far=[[17,23],[17,30]];hand=[3,29];headX=4;headY=8}
+      else if(rise){hip=[8,25-up/2];shoulder=[14,22-up];near=[[18,26-up/3],[15,30]];far=[[5,28],[1+up/2,30]];hand=[18+(i?-i:0),29-up];headX=12-i;headY=9-up*0.8}
+      else{hip=[7,26];shoulder=[14,23];near=[[17,25],[14+stepX,30-liftN]];far=[[14,25],[10-stepX,30-liftF]];hand=[20-stepX,28];headX=11;headY=10+(anim==='sneak'?i%2:anim==='crouch'?i:0)}
+      const leg=(j,col)=>{
+        limb(hip[0],hip[1],j[0][0],j[0][1],4,4,col);
+        limb(j[0][0],j[0][1],j[1][0],j[1][1],3,2,col);
+        R(Math.round(j[1][0]),Math.round(j[1][1])+1,5,2,col);
+      };
+      leg(far,shade);
+      limb(hip[0],hip[1]-2,shoulder[0],shoulder[1],7,6,skin);
+      limb(hip[0],hip[1]-2,shoulder[0],shoulder[1],2,2,shade);
+      R(hip[0]-1,Math.round(hip[1])-1,7,5,short);
+      leg(near,skin);
+      limb(hip[0],hip[1],hip[0]+(near[0][0]-hip[0])*0.6,hip[1]+(near[0][1]-hip[1])*0.6,4,4,short);
+      limb(shoulder[0]+1,shoulder[1]+1,hand[0],hand[1],3,2,skin);
+      R(Math.round(hand[0]),Math.round(hand[1])+1,3,2,shade);
+    }else{
+      const stepY=m=>anim==='sneak'&&i===(m<0?1:3)?2:0;
+      headX=7;headY=slide?9:rise?[10,7,4][i]:10+(anim==='sneak'?i%2:anim==='crouch'?i:0);
+      const top=headY+12;
+      R(8,top,12,Math.max(4,28-top),skin);R(8,top,2,Math.max(4,28-top),shade);R(18,top,2,Math.max(4,28-top),shade);
+      R(9,26,10,3,short);
+      for(const m of [-1,1]){
+        const kx=m<0?4:19,fy=30-stepY(m);
+        if(slide&&m>0){R(15,26,5,4,skin);R(16,29,7,4,skin);R(17,30,1,3,shade);R(19,30,1,3,shade);continue}
+        limb(m<0?9:15,26,kx,25,4,3,skin);
+        limb(m<0?9:15,26,m<0?7:17,25,4,3,short);
+        limb(kx,26,m<0?6:18,fy,3,2,shade);R(m<0?5:18,fy,5,2,skin);
+        const hand=slide?[m<0?1:23,28]:[m<0?8:17,rise?29-up:28];
+        limb(m<0?7:18,top+1,hand[0],hand[1],3,2,skin);R(hand[0],hand[1]+1,3,2,shade);
+      }
+    }
+  }else if(view==='side'){
     // far limbs first, then body, then near limbs
     const leg=(s,c)=>{
       const fx=13+Math.round(s*reach)+(brake?(c===skin?6:-1):0), lift=moving?Math.round(Math.max(0,(s===sn?cs:-cs))*(run?4:2)):0;
@@ -795,7 +849,7 @@ function spriteFrame(view,anim,i,blink,expression='normal'){
     }
   }
   // oversized head
-  const hx=7+lean, hy=3+drop;
+  const hx=headX===null?7+lean:Math.round(headX),hy=headY===null?3+drop:Math.round(headY);
   if(view==='side'){R(hx+2,hy+2,9,10,skin);R(hx+1,hy+4,10,6,skin)}
   else{R(hx+1,hy+2,12,12,skin);R(hx,hy+4,14,8,skin)}
   if(view==='back'){
@@ -840,9 +894,9 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   const falling=fallTime>0;
   const view=spinActive?'front':falling?'side':dir==='up'?'back':dir==='down'?'front':'side';
   const moving=mv>0.2, low=cr>0.5;
-  const anim=falling?'crouch':brakeTime>0?'brake':low?(moving?'sneak':'crouch'):moving?(rn>0.4?'sprint':'walk'):'idle';
+  const anim=falling?'crouch':slideTime>0?'slide':riseTime>0?'rise':brakeTime>0?'brake':low?(moving?'sneak':'crouch'):moving?(rn>0.4?'sprint':'walk'):'idle';
   const frames=anim==='sprint'?8:4;
-  const i=anim==='brake'?Math.floor(now/120)%2:moving?Math.floor((((walk/(Math.PI*2))%1+1)%1)*frames):(anim==='idle'&&now%1400>700?1:0);
+  const i=anim==='slide'?0:anim==='rise'?Math.min(2,Math.floor((1-riseTime/0.26)*3)):anim==='brake'?Math.floor(now/120)%2:moving?Math.floor((((walk/(Math.PI*2))%1+1)%1)*frames):(anim==='idle'&&now%1400>700?1:0);
   const expression=spinActive&&spinTime>=3?'dizzy':dizzyTime>0?'exhausted':'normal';
   const img=spriteFrame(view,anim,i,!moving&&anim!=='brake'&&view!=='back'&&now%3600<130,expression);
   const u=sc*1.35;
@@ -851,6 +905,7 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   x.save();x.translate(Math.round(px+(dizzyTime>0?Math.sin(now/130)*1.5:0)),Math.round(py));
   x.fillStyle='rgba(70,74,86,0.55)';x.beginPath();x.ellipse(0,0,falling?12*u:9*u,2.6*u,0,0,Math.PI*2);x.fill();
   x.save();
+  x.scale(1+impact*0.1,1-impact*0.12);
   if(dizzyTime>0&&!falling)x.rotate(sway);
   if(falling){
     const roll=Math.min(1,fallProgress/0.18);
