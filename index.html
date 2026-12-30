@@ -717,17 +717,97 @@ function drawControls(){
   g.restore();
 }
 
-function draw(){
+
+const scenery=place(190,()=>({type:rnd()<0.42?'grass':rnd()<0.72?'rock':rnd()<0.88?'shrub':'ruin',s:0.65+rnd()*0.8,seed:rnd()*9}));
+const lamps=place(9,()=>({phase:rnd()*6.28}));
+function shoreX(y){return 1840+Math.sin(y*0.006)*48+Math.sin(y*0.017)*17}
+function drawWorld(cx,cy,VW,VH,t){
+  g.fillStyle='#172329';g.fillRect(0,0,SIZE,SIZE);
+  // broken, muted ground tiles
+  for(let y=Math.max(0,Math.floor(cy/72)*72);y<Math.min(SIZE,cy+VH+72);y+=72){
+    for(let x=Math.max(0,Math.floor(cx/72)*72);x<Math.min(SIZE,cx+VW+72);x+=72){
+      const n=((Math.floor(x/72)*17+Math.floor(y/72)*31)%7);
+      g.fillStyle=n<2?'#1a2930':n<4?'#19262c':'#172329';
+      g.fillRect(x,y,70,70);
+      g.fillStyle='#26343a';g.fillRect(x+8+(n*5),y+11,2,2);
+    }
+  }
+  // worn path leading toward the coast
+  g.lineCap='round';g.strokeStyle='#343438';g.lineWidth=116;g.beginPath();
+  g.moveTo(120,2050);g.bezierCurveTo(560,1830,720,1550,1050,1370);g.bezierCurveTo(1320,1210,1450,900,shoreX(760)-35,760);g.stroke();
+  g.strokeStyle='#514a43';g.lineWidth=76;g.stroke();
+  g.strokeStyle='#62584b';g.lineWidth=2;g.setLineDash([8,18]);g.stroke();g.setLineDash([]);
+  // sand shelf and deep water on the eastern edge
+  g.beginPath();g.moveTo(SIZE,0);g.lineTo(shoreX(0),0);
+  for(let y=0;y<=SIZE;y+=24)g.lineTo(shoreX(y),y);
+  g.lineTo(SIZE,SIZE);g.closePath();g.fillStyle='#172c35';g.fill();
+  g.beginPath();g.moveTo(shoreX(0)-74,0);
+  for(let y=0;y<=SIZE;y+=24)g.lineTo(shoreX(y)-74,y);
+  for(let y=SIZE;y>=0;y-=24)g.lineTo(shoreX(y)+8,y);
+  g.closePath();g.fillStyle='#6a6250';g.fill();
+  // stepped wave highlights
+  for(let y=Math.max(0,Math.floor(cy/54)*54);y<Math.min(SIZE,cy+VH+54);y+=54){
+    const x=shoreX(y)+105+Math.sin(t*0.7+y)*13;
+    g.fillStyle='#31515a';g.fillRect(x,y+8,30,3);g.fillRect(x+14,y+14,18,2);
+    g.fillStyle='#789095';g.fillRect(x+8,y+7,8,2);
+  }
+  // pixel stones, scrub and dead coastal plants
+  for(const o of scenery){
+    if(o.x<cx-45||o.x>cx+VW+45||o.y<cy-45||o.y>cy+VH+45||o.x>shoreX(o.y)-95)continue;
+    const s=o.s, x=Math.round(o.x), y=Math.round(o.y);
+    if(o.type==='grass'){
+      g.fillStyle='#263b35';g.fillRect(x-5*s,y-2*s,10*s,4*s);
+      g.fillStyle='#49604a';g.fillRect(x-3*s,y-9*s,3*s,8*s);g.fillRect(x+2*s,y-7*s,3*s,6*s);
+      g.fillStyle='#788064';g.fillRect(x-2*s,y-10*s,2*s,3*s);
+    }else if(o.type==='rock'){
+      g.fillStyle='#0d171b';g.fillRect(x-10*s,y-3*s,22*s,10*s);
+      g.fillStyle='#465057';g.fillRect(x-8*s,y-7*s,15*s,10*s);
+      g.fillStyle='#788087';g.fillRect(x-5*s,y-6*s,6*s,2*s);
+    }else if(o.type==='shrub'){
+      g.fillStyle='#101b1b';g.fillRect(x-12*s,y-5*s,24*s,12*s);
+      g.fillStyle='#293b32';g.fillRect(x-9*s,y-10*s,17*s,10*s);
+      g.fillStyle='#4a5841';g.fillRect(x-5*s,y-9*s,5*s,3*s);
+    }else{
+      g.fillStyle='#11191d';g.fillRect(x-16*s,y-7*s,32*s,14*s);
+      g.fillStyle='#485057';g.fillRect(x-14*s,y-12*s,28*s,12*s);
+      g.fillStyle='#747b7b';g.fillRect(x-9*s,y-11*s,9*s,3*s);
+      g.fillStyle='#252e33';g.fillRect(x-3*s,y-17*s,5*s,6*s);
+    }
+  }
+  // fragments of an old stone wall around the abandoned shore
+  for(let i=0;i<18;i++){
+    const x=280+i*88,y=310+Math.sin(i*1.7)*42;
+    if(x<cx-80||x>cx+VW+80||y<cy-80||y>cy+VH+80)continue;
+    g.fillStyle='#10191d';g.fillRect(x-19,y-8,42,18);
+    g.fillStyle='#39434a';g.fillRect(x-17,y-13,37,15);
+    g.fillStyle='#596168';g.fillRect(x-12,y-12,11,3);
+    g.fillStyle='#202b30';g.fillRect(x+2,y-5,13,6);
+  }
+  // old lanterns: warm pools of light and chunky iron posts
+  for(const p of lamps){
+    if(p.x>shoreX(p.y)-110||p.x<cx-100||p.x>cx+VW+100||p.y<cy-100||p.y>cy+VH+100)continue;
+    const glow=0.65+Math.sin(t*2+p.phase)*0.12;
+    const grd=g.createRadialGradient(p.x,p.y-17,2,p.x,p.y-17,58);
+    grd.addColorStop(0,'rgba(224,155,83,'+(0.13*glow)+')');grd.addColorStop(1,'rgba(224,155,83,0)');
+    g.fillStyle=grd;g.fillRect(p.x-60,p.y-77,120,120);
+    g.fillStyle='#111719';g.fillRect(p.x-3,p.y-18,6,22);
+    g.fillStyle='#55534b';g.fillRect(p.x-6,p.y-23,12,7);
+    g.fillStyle='#e2a45d';g.fillRect(p.x-2,p.y-21,4,4);
+  }
+  // boundary stones
+  g.strokeStyle='#090e12';g.lineWidth=18;g.strokeRect(0,0,SIZE,SIZE);
+  g.strokeStyle='#6d2930';g.lineWidth=3;g.strokeRect(8,8,SIZE-16,SIZE-16);
+}
+\nfunction draw(){
   const t=performance.now()/1000;
   const {vw:VW,vh:VH,cx,cy}=getCam();
   g.fillStyle='#000';g.fillRect(0,0,W,H);
   g.save();g.scale(ZOOM,ZOOM);g.translate(-cx,-cy);
-  g.fillStyle='#121218';g.fillRect(0,0,SIZE,SIZE);
+  drawWorld(cx,cy,VW,VH,t);
   const seen=(o,m)=>o.x>cx-m&&o.x<cx+VW+m&&o.y>cy-m&&o.y<cy+VH+m*2;
-  g.strokeStyle='#262630';g.lineWidth=1.5;g.beginPath();
-  for(const o of cracks)if(seen(o,60)){const ex=Math.cos(o.a)*o.l,ey=Math.sin(o.a)*o.l*0.5;g.moveTo(o.x,o.y);g.lineTo(o.x+ex*0.5,o.y+ey*0.5+4);g.lineTo(o.x+ex,o.y+ey)}
+  g.strokeStyle='#30363a';g.lineWidth=1.2;g.beginPath();
+  for(const o of cracks)if(seen(o,60)&&o.x<shoreX(o.y)-90){const ex=Math.cos(o.a)*o.l,ey=Math.sin(o.a)*o.l*0.5;g.moveTo(o.x,o.y);g.lineTo(o.x+ex*0.5,o.y+ey*0.5+4);g.lineTo(o.x+ex,o.y+ey)}
   g.stroke();
-  g.strokeStyle='#5c0d1b';g.lineWidth=10;g.strokeRect(0,0,SIZE,SIZE);
   drawDust();
   drawHero();
   g.restore();
