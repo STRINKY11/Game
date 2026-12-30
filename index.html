@@ -184,6 +184,7 @@ const end=e=>{
   if(zoomPointers.delete(e.pointerId)&&zoomPointers.size<2)pinchDistance=0;
 };
 c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+addEventListener('keyup',e=>{if(e.code==='Space'||e.key===' ')keys.Space=0});
 
 addEventListener('keydown',e=>{
   if((e.code==='Space'||e.key===' ')&&!keys.Space){e.preventDefault();triggerJump()}
@@ -771,7 +772,7 @@ function spriteFrame(view,anim,i,blink,dizzy=false){
   const reach=run?6:anim==='walk'?3:anim==='sneak'?2:jumping?5:0;
   const floor=32;
   let headX=null,headY=null;
-  if(slide||rise||fall){
+  if(slide||rise||fall||jumping){
     const limb=(x1,y1,x2,y2,w,h,col)=>{
       for(let k=0;k<=10;k++)R(Math.round(x1+(x2-x1)*k/10),Math.round(y1+(y2-y1)*k/10),w,h,col);
     };
