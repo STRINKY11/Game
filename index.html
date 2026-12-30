@@ -1013,6 +1013,8 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   if(!knockedDown)x.scale(1+impact*0.1,1-impact*0.12);
   x.imageSmoothingEnabled=false;
   if(dir==='left')x.scale(-1,1);
+  // A subtle forward pitch while sprinting; local forward is right after mirroring.
+  if(anim==='sprint'&&view==='side')x.rotate(0.07);
   if(whirlwind)drawWarpedSprite(x,img,u,windFrame);
   else x.drawImage(img,-14*u,-33*u,28*u,34*u);
   x.restore();
