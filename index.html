@@ -1264,8 +1264,27 @@ function closeCharacterInspect(){
 }
 function resizeInspectCanvas(){
   const d=window.devicePixelRatio||1;
-  inspectCanvas.width=Math.round(innerWidth*d);
-  inspectCanvas.height=Math.round(innerHeight*d);
+  // Match the game's sideways viewport transform, including either rotation direction.
+  inspectScreen.style.position='fixed';
+  inspectScreen.style.inset='auto';
+  inspectScreen.style.transformOrigin='top left';
+  inspectScreen.style.width=W+'px';
+  inspectScreen.style.height=H+'px';
+  if(screenRotation===90){
+    inspectScreen.style.left=innerWidth+'px';
+    inspectScreen.style.top='0px';
+    inspectScreen.style.transform='rotate(90deg)';
+  }else if(screenRotation===-90){
+    inspectScreen.style.left='0px';
+    inspectScreen.style.top=innerHeight+'px';
+    inspectScreen.style.transform='rotate(-90deg)';
+  }else{
+    inspectScreen.style.left='0px';
+    inspectScreen.style.top='0px';
+    inspectScreen.style.transform='none';
+  }
+  inspectCanvas.width=Math.round(W*d);
+  inspectCanvas.height=Math.round(H*d);
   inspectCtx.setTransform(d,0,0,d,0,0);
 }
 document.getElementById('characterBtn').addEventListener('click',openCharacterInspect);
@@ -1286,7 +1305,7 @@ inspectCanvas.addEventListener('pointerup',endInspectDrag);
 inspectCanvas.addEventListener('pointercancel',endInspectDrag);
 function drawCharacterInspect(){
   if(!inspectOpen)return;
-  const w=innerWidth,h=innerHeight;
+  const w=W,h=H;
   inspectCtx.clearRect(0,0,w,h);
   const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52;
   // restrained floor marker and studio lighting
