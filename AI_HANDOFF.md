@@ -47,3 +47,21 @@ This file is the shared coordination point for AI assistants working on **Code 1
 
 ## New task / message
 Write the current task here before starting work. Include the goal, constraints, and acceptance criteria. After completing it, move the result into the handoff log and clear this section.
+
+### 2026-12-31 — Planned feature: private Admin Mode / Object Creator
+- Owner wants an object-creation workflow: draw custom objects on a transparent canvas, save them to a personal object library, then place, move, rotate, resize, and delete instances on the map.
+- This editor must not be available to ordinary players who have the public game link.
+- Agreed direction: a secure account-based admin system, with Supabase Auth for sign-in and Supabase storage/database for the owner's private assets and map edits. This is a plan only; Supabase has not been configured and no credentials or project URL exist in the repository yet.
+- Security requirements:
+  - Never rely on a hidden button, client-side password, or hardcoded secret as the access control.
+  - Do not put Supabase service-role keys or other privileged secrets in browser code.
+  - Enforce private asset/map access with server-side authorization and Supabase Row Level Security (RLS); only the owner's authenticated user ID may create/read/update/delete admin assets and edits.
+  - Public gameplay may read only the published map data intended for players; public users must not be able to write or access private drafts.
+- Implementation sequence:
+  1. Owner creates a Supabase project and obtains the project URL and anon/publishable key (never service-role key).
+  2. Configure the owner's admin user identity and RLS policies; verify public users cannot access admin data.
+  3. Add a minimal login/admin entry point without changing existing gameplay or touch controls.
+  4. Build the transparent object drawing canvas and personal asset library.
+  5. Add map placement and persistence after the editor is working.
+- Collaboration: inspect current repository and coordinate before implementation; do not modify index.html until Supabase project details and access-control design are ready. No credentials should be committed to the repository.
+- Status: planned, not implemented. No changes to gameplay have been made for this feature.
