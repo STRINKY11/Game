@@ -1268,23 +1268,25 @@ function resizeInspectCanvas(){
   inspectScreen.style.position='fixed';
   inspectScreen.style.inset='auto';
   inspectScreen.style.transformOrigin='top left';
-  inspectScreen.style.width=W+'px';
-  inspectScreen.style.height=H+'px';
+  // Keep the inspection panel centered at half the game's width and height.
+  const panelW=W*0.5,panelH=H*0.5;
+  inspectScreen.style.width=panelW+'px';
+  inspectScreen.style.height=panelH+'px';
   if(screenRotation===90){
-    inspectScreen.style.left=innerWidth+'px';
-    inspectScreen.style.top='0px';
+    inspectScreen.style.left=((innerWidth+panelH)/2)+'px';
+    inspectScreen.style.top=((innerHeight-panelW)/2)+'px';
     inspectScreen.style.transform='rotate(90deg)';
   }else if(screenRotation===-90){
-    inspectScreen.style.left='0px';
-    inspectScreen.style.top=innerHeight+'px';
+    inspectScreen.style.left=((innerWidth-panelH)/2)+'px';
+    inspectScreen.style.top=((innerHeight+panelW)/2)+'px';
     inspectScreen.style.transform='rotate(-90deg)';
   }else{
-    inspectScreen.style.left='0px';
-    inspectScreen.style.top='0px';
+    inspectScreen.style.left=((innerWidth-panelW)/2)+'px';
+    inspectScreen.style.top=((innerHeight-panelH)/2)+'px';
     inspectScreen.style.transform='none';
   }
-  inspectCanvas.width=Math.round(W*d);
-  inspectCanvas.height=Math.round(H*d);
+  inspectCanvas.width=Math.round(panelW*d);
+  inspectCanvas.height=Math.round(panelH*d);
   inspectCtx.setTransform(d,0,0,d,0,0);
 }
 document.getElementById('characterBtn').addEventListener('click',openCharacterInspect);
@@ -1305,7 +1307,7 @@ inspectCanvas.addEventListener('pointerup',endInspectDrag);
 inspectCanvas.addEventListener('pointercancel',endInspectDrag);
 function drawCharacterInspect(){
   if(!inspectOpen)return;
-  const w=W,h=H;
+  const w=W*0.5,h=H*0.5;
   inspectCtx.clearRect(0,0,w,h);
   const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52;
   // restrained floor marker and studio lighting
