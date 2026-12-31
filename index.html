@@ -97,8 +97,8 @@ function finishSpin(){
 // shared camera math
 function getCam(){
   const vw=W/zoom,vh=H/zoom;
-  const clamp=(p,v)=>v>SIZE+40?(SIZE-v)/2:Math.max(-20,Math.min(SIZE-v+20,p-v/2));
-  return{vw,vh,cx:clamp(hero.x,vw),cy:clamp(hero.y,vh)};
+  // Keep the player centered at all times, even beyond the world's edges.
+  return{vw,vh,cx:hero.x-vw/2,cy:hero.y-vh/2};
 }
 
 let screenRotation=0,orientationRequested=false;
