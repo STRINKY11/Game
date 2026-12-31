@@ -1292,14 +1292,26 @@ document.getElementById('characterBtn').addEventListener('click',openCharacterIn
 document.getElementById('inspectClose').addEventListener('click',closeCharacterInspect);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&inspectOpen)closeCharacterInspect()});
 addEventListener('resize',()=>{if(inspectOpen)resizeInspectCanvas()});
+let inspectLastY=0;
 inspectCanvas.addEventListener('pointerdown',e=>{
-  inspectPointer=e.pointerId;inspectLastX=e.clientX;
+  // Only begin a rotation when the user touches the character, not empty space.
+  const rect=inspectCanvas.getBoundingClientRect();
+  const x=e.clientX-rect.left,y=e.clientY-rect.top;
+  const hitW=rect.width*0.34,hitH=rect.height*0.68;
+  if(Math.abs(x-rect.width/2)>hitW/2||Math.abs(y-rect.height/2)>hitH/2)return;
+  inspectPointer=e.pointerId;
+  inspectLastX=e.clientX;inspectLastY=e.clientY;
   inspectCanvas.setPointerCapture(e.pointerId);
 });
 inspectCanvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==inspectPointer)return;
-  inspectYaw+=(e.clientX-inspectLastX)*0.012;
-  inspectLastX=e.clientX;
+  // The inspection canvas is rotated sideways on a portrait phone, so a
+  // horizontal drag in the game view is a vertical finger movement on-screen.
+  const delta=screenRotation===90||screenRotation===-90
+    ? e.clientY-inspectLastY
+    : e.clientX-inspectLastX;
+  inspectYaw+=delta*0.035;
+  inspectLastX=e.clientX;inspectLastY=e.clientY;
 });
 const endInspectDrag=e=>{if(e.pointerId===inspectPointer)inspectPointer=null};
 inspectCanvas.addEventListener('pointerup',endInspectDrag);
