@@ -122,6 +122,9 @@ function resize(){
   W=portraitViewport?innerHeight:innerWidth;
   H=portraitViewport?innerWidth:innerHeight;
   if(initialCameraZoomPending){zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,H/900));initialCameraZoomPending=false;}
+  const rot=portraitViewport?((angle===180)?-90:90):0,size=W+'x'+H+'x'+rot+'x'+d;
+  if(size===resize.last)return; // nothing changed: keep the player's touch
+  resize.last=size;
   // Use the browser's native landscape viewport whenever available. Only rotate the canvas as a fallback.
   screenRotation=portraitViewport?((angle===180)?-90:90):0;
   turned=portraitViewport;
@@ -154,7 +157,6 @@ resize();
 
 c.addEventListener('pointerdown',e=>{
   if(inspectOpen)return;
-  requestLandscape();
   const q=pos(e);
   // jump button (above crouch)
   const jb=jumpBtn();
@@ -240,6 +242,7 @@ c.addEventListener('pointermove',e=>{
   }
 });
 const end=e=>{
+  if(e.type==='pointerup'&&!document.fullscreenElement)requestLandscape();
   if(stick&&e.pointerId===stick.id){
     finishSpin();
     stick=null;spinFallTriggered=false;
@@ -268,8 +271,8 @@ function applyState(d){
   // Accept the current versioned format and older saves from previous builds.
   const state=d.hero&&typeof d.hero==='object'?d.hero:d;
   if(!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
-  hero.x=clampV(state.x,R,SIZE-R);
-  hero.y=clampV(state.y,R,SIZE-R);
+  hero.x=state.x;
+  hero.y=state.y;
   hero.dir=['up','down','left','right'].includes(state.dir)?state.dir:'down';
   return true;
 }
@@ -321,15 +324,8 @@ function update(dt){
   let iy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
   if(stick){
     const jc=joyCenter();
-    const rawX=(stick.x-jc.x)/JOY_R;
-    const rawY=(stick.y-jc.y)/JOY_R;
-    // Process both horizontal directions through the same mirrored magnitude path.
-    const horizontalSign=Math.sign(rawX);
-    const horizontalMagnitude=Math.abs(rawX);
-    ix=horizontalMagnitude*horizontalSign;
-    iy=rawY;
-    // Apply the same drift filter to left and right without suppressing real diagonals.
-    if(horizontalMagnitude>0.12&&horizontalMagnitude>Math.abs(iy)*1.2)iy=0;
+    ix=(stick.x-jc.x)/JOY_R;
+    iy=(stick.y-jc.y)/JOY_R;
   }
   if(brakeTime>0)brakeTime-=dt;
   const wasRunning=running,far=Math.hypot(ix,iy);
@@ -394,11 +390,8 @@ function update(dt){
   const ay=dt>0.001?(hero.vy-prevVy)/dt:0;
 
   const oldX=hero.x,oldY=hero.y;
-  hero.x=clampV(hero.x+hero.vx*dt,R,SIZE-R);
-  hero.y=clampV(hero.y+hero.vy*dt,R,SIZE-R);
-  // kill velocity against map walls
-  if(hero.x===R||hero.x===SIZE-R)hero.vx=0;
-  if(hero.y===R||hero.y===SIZE-R)hero.vy=0;
+  hero.x+=hero.vx*dt;
+  hero.y+=hero.vy*dt;
 
   if(moving){
     hero.dir=Math.abs(ix)>Math.abs(iy)*1.2?(ix>0?'right':'left'):(iy>0?'down':'up');
