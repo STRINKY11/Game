@@ -321,10 +321,15 @@ function update(dt){
   let iy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
   if(stick){
     const jc=joyCenter();
-    ix=(stick.x-jc.x)/JOY_R;
-    iy=(stick.y-jc.y)/JOY_R;
-     // Snap near-horizontal drags to a clean horizontal direction; ignore finger drift.
-     if(Math.abs(ix)>0.12&&Math.abs(ix)>Math.abs(iy)*1.2)iy=0;
+    const rawX=(stick.x-jc.x)/JOY_R;
+    const rawY=(stick.y-jc.y)/JOY_R;
+    // Process both horizontal directions through the same mirrored magnitude path.
+    const horizontalSign=Math.sign(rawX);
+    const horizontalMagnitude=Math.abs(rawX);
+    ix=horizontalMagnitude*horizontalSign;
+    iy=rawY;
+    // Apply the same drift filter to left and right without suppressing real diagonals.
+    if(horizontalMagnitude>0.12&&horizontalMagnitude>Math.abs(iy)*1.2)iy=0;
   }
   if(brakeTime>0)brakeTime-=dt;
   const wasRunning=running,far=Math.hypot(ix,iy);
