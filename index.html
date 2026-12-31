@@ -41,6 +41,7 @@ let spinBubbleText=SPIN_BUBBLE_TEXTS[0];
 // physics spring for body lean/sway from inertia
 let leanF=0,leanFV=0,leanS=0,leanSV=0;
 let hairLag=0,dustTimer=0,wasRunMoving=false;
+let wasSprinting=false,sprintQuipUntil=0;
 let saveTimer=0,dirty=false,turned=false;
 const keys={};
 const dust=[];
@@ -979,6 +980,12 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   else if(moving){anim=jogging?'jog':rn>0.4?'run':'walk';phase=steps(anim==='run'?6:8)}
   else if(spinSlowTime>0)anim='dizzy';
 
+  // Rare one-off sprint quip: roll once when a sprint begins, not every frame.
+  const sprinting=anim==='run';
+  if(sprinting&&!wasSprinting&&Math.random()<0.012) sprintQuipUntil=now+2200;
+  wasSprinting=sprinting;
+  const sprintQuip=sprinting&&now<sprintQuipUntil;
+
   let yaw={down:Math.PI/2,up:-Math.PI/2,right:0,left:Math.PI}[dir];
   if((anim==='run'||anim==='jog')&&Math.hypot(hero.vx,hero.vy)>5)yaw=Math.round(Math.atan2(hero.vy,hero.vx)/(Math.PI/4))*(Math.PI/4);
   // a face-first fall reads from the side
@@ -1007,9 +1014,9 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   else x.drawImage(rigCanvas,-RIG_OX*v,-RIG_OY*v,RIG_W*v,RIG_H*v);
   x.restore();
   if(whirlwind)drawWhirlwind(x,u,windFrame,true);
-  if(whirlwind||knockedDown){
+  if(whirlwind||knockedDown||sprintQuip){
     const bx=8*u,by=-38*u,pad=4*u,maxTextWidth=42*u;
-    const text=whirlwind?spinBubbleText:'';
+    const text=whirlwind?spinBubbleText:(sprintQuip?"I'm fast as fuck boi..":'');
     x.font=(4*u)+'px monospace';x.textAlign='center';x.textBaseline='middle';
     const lines=[];
     if(text){
