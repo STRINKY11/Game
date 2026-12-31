@@ -1336,7 +1336,7 @@ function drawCharacterInspect(){
   inspectCtx.imageSmoothingEnabled=false;
   const dw=RIG_W*2.45*scale,dh=RIG_H*2.45*scale;
   // Nudge the model slightly down and toward the viewer's left.
-  inspectCtx.drawImage(rigCanvas,w/2-dw/2,floor-RIG_OY*2.45*scale-6,dw,dh);
+  inspectCtx.drawImage(rigCanvas,w/2-dw/2,floor-RIG_OY*2.45*scale-12,dw,dh);
 }
 function draw(){
   const {cx,cy}=getCam();
