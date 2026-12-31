@@ -47,6 +47,7 @@ let stick=null,step=0,last=0,W=0,H=0;
 const zoomPointers=new Map();
 let pinchDistance=0;
 let jogging=false,momentum=0,runTime=0,crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
+let stamina=100,staminaRegenDelay=0,staminaExhausted=false;
 let crouch=0,runBlend=0,moveBlend=0;
 let jumpZ=0,jumpV=0,jumpBoost=0,jumpLocked=false;
 let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false;
@@ -326,7 +327,9 @@ function update(dt){
   const pushing=!!stick&&!sprintBlock&&slideTime<=0&&spinSlowTime===0&&!downed&&far>(crouching?1.25:JOG_AT);
   // momentum: he has to jog for a moment before he can break into a sprint
   momentum=!pushing?0:Math.hypot(hero.vx,hero.vy)>WALK_SPEED*0.9?Math.min(MOMENTUM_TIME,momentum+dt):momentum;
-  running=pushing&&far>SPRINT_AT&&momentum>=MOMENTUM_TIME;
+  running=pushing&&far>SPRINT_AT&&momentum>=MOMENTUM_TIME&&!staminaExhausted&&stamina>0;
+  if(running){stamina=Math.max(0,stamina-24*dt);staminaRegenDelay=0.9;if(stamina<=0){staminaExhausted=true;running=false;}}
+  else{staminaRegenDelay=Math.max(0,staminaRegenDelay-dt);if(staminaRegenDelay===0){stamina=Math.min(100,stamina+16*dt);if(staminaExhausted&&stamina>=25)staminaExhausted=false;}}
   jogging=pushing&&!running;
   if(pushing){
     if(crouching){crouching=false;riseTime=0.26;impact=0.6}
@@ -1119,8 +1122,22 @@ function drawActionBtn(b,active,label,drawIcon,activeFill,activeBorder,activeTex
   g.fillText(label,b.x,b.y+b.r+5);
 }
 
+function drawStaminaBar(){
+  const x=18,y=18,w=Math.min(164,W*0.28),h=12;
+  g.save();
+  g.fillStyle='#090d10cc';g.fillRect(x-5,y-5,w+10,h+10);
+  g.strokeStyle='#aeb9bd99';g.lineWidth=1;g.strokeRect(x-5,y-5,w+10,h+10);
+  g.fillStyle='#252d31';g.fillRect(x,y,w,h);
+  const ratio=stamina/100;
+  g.fillStyle=ratio>0.5?'#d5b85f':ratio>0.25?'#d18b43':'#bd5555';
+  g.fillRect(x,y,w*ratio,h);
+  g.fillStyle='#f0e9d8';g.font='600 9px monospace';g.textAlign='left';g.textBaseline='bottom';
+  g.fillText('STAMINA',x,y-7);
+  g.restore();
+}
 function drawControls(){
   g.save();
+  drawStaminaBar();
 
   // jump button (above crouch)
   drawActionBtn(jumpBtn(),jumpZ>0,'JUMP',col=>{
