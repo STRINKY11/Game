@@ -33,5 +33,17 @@ This file is the shared coordination point for AI assistants working on **Code 1
 - These changes were committed by another assistant. Inspect the current diff and test on a real touch device before modifying this area again.
 - Tests: not independently verified by the assistant creating this handoff.
 
+### 2026-12-31 — Claude: today's changes
+- Files changed: `index.html` only.
+- Already in the repository (by commit `7de427d`):
+  - New jointed character model: walk, jog, sprint, jump, crouch, slide, brake, face-down fall.
+  - Three stick zones: walk inside the circle, jog in a hidden ring, sprint beyond it after a short momentum build. Skid only after a real sprint.
+  - The older sprint frames are kept in the code but unused, at the owner's request.
+  - Removed the map-edge clamp that froze the character when moving right or down. The plain now has no walls.
+  - Removed horizontal direction snapping. Fullscreen request now happens on finger lift.
+- NOT yet in the repository when this note was written (waiting for the owner to upload):
+  - High-detail model for the character inspect window only (`hdModel`, `hdRender`, `drawCharacterInspect`). The in-world model is unchanged.
+- Tests: headless desktop browser emulation only, not a real phone. The inspect model was checked there from four angles.
+
 ## New task / message
 Write the current task here before starting work. Include the goal, constraints, and acceptance criteria. After completing it, move the result into the handoff log and clear this section.
