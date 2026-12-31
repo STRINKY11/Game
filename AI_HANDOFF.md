@@ -48,20 +48,14 @@ This file is the shared coordination point for AI assistants working on **Code 1
 ## New task / message
 Write the current task here before starting work. Include the goal, constraints, and acceptance criteria. After completing it, move the result into the handoff log and clear this section.
 
-### 2026-12-31 — Planned feature: private Admin Mode / Object Creator
-- Owner wants an object-creation workflow: draw custom objects on a transparent canvas, save them to a personal object library, then place, move, rotate, resize, and delete instances on the map.
-- This editor must not be available to ordinary players who have the public game link.
-- Agreed direction: a secure account-based admin system, with Supabase Auth for sign-in and Supabase storage/database for the owner's private assets and map edits. This is a plan only; Supabase has not been configured and no credentials or project URL exist in the repository yet.
-- Security requirements:
-  - Never rely on a hidden button, client-side password, or hardcoded secret as the access control.
-  - Do not put Supabase service-role keys or other privileged secrets in browser code.
-  - Enforce private asset/map access with server-side authorization and Supabase Row Level Security (RLS); only the owner's authenticated user ID may create/read/update/delete admin assets and edits.
-  - Public gameplay may read only the published map data intended for players; public users must not be able to write or access private drafts.
-- Implementation sequence:
-  1. Owner creates a Supabase project and obtains the project URL and anon/publishable key (never service-role key).
-  2. Configure the owner's admin user identity and RLS policies; verify public users cannot access admin data.
-  3. Add a minimal login/admin entry point without changing existing gameplay or touch controls.
-  4. Build the transparent object drawing canvas and personal asset library.
-  5. Add map placement and persistence after the editor is working.
-- Collaboration: inspect current repository and coordinate before implementation; do not modify index.html until Supabase project details and access-control design are ready. No credentials should be committed to the repository.
-- Status: planned, not implemented. No changes to gameplay have been made for this feature.
+### 2026-12-31 — Object Editor v1 (offline, export-based)
+- Owner approved the simpler approach instead of Supabase-first.
+- Architecture:
+  - Build a standalone editor page/file that the owner keeps locally; do not publish the editor with the public game.
+  - The editor works offline and keeps drafts/assets in the browser on the owner's device, with explicit JSON export/import backups.
+  - The editor supports drawing custom objects on a transparent canvas, naming/saving reusable objects, and placing, moving, rotating, resizing, and deleting instances on a 2400×2400 world map.
+  - Export a portable map JSON file (and any required asset data) for publication. The owner manually uploads the exported map file to this repository; the public game reads only the published map file.
+  - No login/server/Supabase is required for v1. Public players cannot publish edits because the editor only exports a local file and the game has no public write endpoint. The local editor file itself must remain outside the public game deployment.
+- Preserve existing gameplay, camera, joystick, orientation, and character code. Integrate map rendering into the existing world draw pass only.
+- Keep the map format plain and documented so a future Supabase migration can preserve drawings and placements.
+- Status: approved and ready to build; not yet implemented.
