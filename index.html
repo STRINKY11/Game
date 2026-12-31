@@ -87,19 +87,42 @@ function getCam(){
   return{vw,vh,cx:clamp(hero.x,vw),cy:clamp(hero.y,vh)};
 }
 
+let screenTurn=90;
 function resize(){
   const d=window.devicePixelRatio||1,hint=document.getElementById('hint');
-  // The game world is always portrait-shaped, even when the phone is held sideways.
+  // Keep the playable canvas portrait-shaped and rotate it to follow either sideways grip.
   turned=innerWidth>innerHeight;
+  const rawAngle=Number(screen.orientation?.angle??window.orientation??90);
+  screenTurn=rawAngle===270||rawAngle===-90?-90:90;
   W=Math.min(innerWidth,innerHeight);H=Math.max(innerWidth,innerHeight);
   c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
-  c.style.cssText='position:fixed;transform-origin:0 0;width:'+W+'px;height:'+H+'px;'+(turned?'left:0;top:0;transform:rotate(90deg)':'left:0;top:0;transform:none');
+  let placement='left:0;top:0;transform:none;';
+  if(turned&&screenTurn===90)placement='left:'+innerWidth+'px;top:0;transform:rotate(90deg);';
+  else if(turned)placement='left:0;top:'+innerHeight+'px;transform:rotate(-90deg);';
+  c.style.cssText='position:fixed;transform-origin:0 0;width:'+W+'px;height:'+H+'px;'+placement;
+  const characterBtn=document.getElementById('characterBtn');
+  if(turned){
+    characterBtn.style.top=screenTurn===90?'auto':'8px';
+    characterBtn.style.bottom=screenTurn===90?'8px':'auto';
+    characterBtn.style.right='50%';
+    characterBtn.style.left='auto';
+    characterBtn.style.transform='translateX(50%) rotate(0deg)';
+  }else{
+    characterBtn.style.top='50%';characterBtn.style.bottom='auto';
+    characterBtn.style.right='12px';characterBtn.style.left='auto';
+    characterBtn.style.transform='translateY(-50%) rotate(90deg)';
+  }
   hint.style.left='50%';hint.style.top='12px';hint.style.transform='translateX(-50%)';
   stick=null;zoomPointers.clear();pinchDistance=0;finishSpin();spinFallTriggered=false;
 }
 
-const pos=e=>turned?{x:e.clientY,y:innerHeight-e.clientX}:{x:e.clientX,y:e.clientY};
-addEventListener('resize',resize);resize();
+const pos=e=>{
+  if(!turned)return{x:e.clientX,y:e.clientY};
+  return screenTurn===90?{x:e.clientY,y:innerWidth-e.clientX}:{x:innerHeight-e.clientY,y:e.clientX};
+};
+addEventListener('resize',resize);
+screen.orientation?.addEventListener?.('change',resize);
+resize();
 
 c.addEventListener('pointerdown',e=>{
   const q=pos(e);
