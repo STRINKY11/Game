@@ -752,208 +752,151 @@ function figure(x,px,py,sc,dir,walk,cr=0,rn=0,mv=0){
   x.restore();
 }
 
-// Frame-based pixel survivor, drawn on a small canvas and cached per animation pose.
-const frameCache={};
-function spriteFrame(view,anim,i,blink,dizzy=false){
-  const key=view+anim+i+(blink?'b':'')+(dizzy?'d':'');
-  if(frameCache[key])return frameCache[key];
-  const W0=28,H0=34,cv=document.createElement('canvas');cv.width=W0;cv.height=H0;
-  const x=cv.getContext('2d');
-  const R=(a,b,w,h,c)=>{x.fillStyle=c;x.fillRect(a,b,w,h)};
-  const skin='#bd9274',shade='#82634f',light='#d3ad8b',hair='#201d21',hairL='#393238',short='#303239',shortD='#202126',eye='#171416',out='#171518';
-  const n=anim==='sprint'?8:4,a=i/n*Math.PI*2,sn=Math.sin(a),cs=Math.cos(a);
-  const moving=anim==='walk'||anim==='sprint'||anim==='sneak'||anim==='jump';
-  const jumping=anim==='jump';
-  const brake=anim==='brake';
-  const low=anim==='crouch'||anim==='sneak';
-  const run=anim==='sprint';
-  const slide=anim==='slide',rise=anim==='rise',fall=anim==='fall';
-  let bob=0;
-  if(anim==='idle')bob=i===1?1:0;
-  if(anim==='walk')bob=Math.abs(sn)>0.5?0:1;
-  if(run)bob=Math.round(-Math.abs(sn)*2)+1;
-  if(brake)bob=1+i%2;
-  const drop=(low?5:0)+bob+(run&&view!=='side'?1:0), lean=view==='side'?(run?5:brake?-3:low?1:0):0;
-  const reach=run?6:anim==='walk'?3:anim==='sneak'?2:jumping?5:0;
-  const floor=32;
-  let headX=null,headY=null;
-  if(slide||rise||fall||jumping){
-    const limb=(x1,y1,x2,y2,w,h,col)=>{
-      for(let k=0;k<=10;k++)R(Math.round(x1+(x2-x1)*k/10),Math.round(y1+(y2-y1)*k/10),w,h,col);
-    };
-    const up=rise?[0,3,6][i]:0;
-    if(view==='side'){
-      const stepX=anim==='sneak'?[3,0,-3,0][i]:0;
-      const liftN=anim==='sneak'&&i===1?2:0,liftF=anim==='sneak'&&i===3?2:0;
-      let hip,shoulder,near,far,hand;
-      if(fall){
-        if(i===0){hip=[13,25];shoulder=[16,20];near=[[20,27],[22,31]];far=[[8,27],[5,31]];hand=[22,30];headX=10;headY=10}
-        else if(i===1){hip=[15,27];shoulder=[11,25];near=[[21,28],[25,31]];far=[[16,30],[20,31]];hand=[5,30];headX=5;headY=16}
-        else{hip=[18,28];shoulder=[8,27];near=[[22,29],[27,31]];far=[[16,30],[20,31]];hand=[4,31];headX=0;headY=20}
-      }
-      else if(slide){hip=[11,27];shoulder=[8,21];near=[[17,27],[23,29]];far=[[17,23],[17,30]];hand=[3,29];headX=4;headY=8}
-      else if(jumping){hip=[10,23];shoulder=[13,18];near=[[18,24],[21,27]];far=[[7,23],[4,26]];hand=[19,15];headX=11;headY=6}
-      else if(rise){hip=[8,25-up/2];shoulder=[14,22-up];near=[[18,26-up/3],[15,30]];far=[[5,28],[1+up/2,30]];hand=[18+(i?-i:0),29-up];headX=12-i;headY=9-up*0.8}
-      else{hip=[7,26];shoulder=[14,23];near=[[17,25],[14+stepX,30-liftN]];far=[[14,25],[10-stepX,30-liftF]];hand=[20-stepX,28];headX=11;headY=10+(anim==='sneak'?i%2:anim==='crouch'?i:0)}
-      const leg=(j,col)=>{
-        limb(hip[0],hip[1],j[0][0],j[0][1],4,4,col);
-        limb(j[0][0],j[0][1],j[1][0],j[1][1],3,2,col);
-        R(Math.round(j[1][0]),Math.round(j[1][1])+1,5,2,col);
-      };
-      leg(far,shade);
-      limb(hip[0],hip[1]-2,shoulder[0],shoulder[1],7,6,skin);
-      limb(hip[0],hip[1]-2,shoulder[0],shoulder[1],2,2,shade);
-      R(hip[0]-1,Math.round(hip[1])-1,7,5,short);
-      leg(near,skin);
-      limb(hip[0],hip[1],hip[0]+(near[0][0]-hip[0])*0.6,hip[1]+(near[0][1]-hip[1])*0.6,4,4,short);
-      limb(shoulder[0]+1,shoulder[1]+1,hand[0],hand[1],3,2,skin);
-      R(Math.round(hand[0]),Math.round(hand[1])+1,3,2,shade);
-    }else{
-      const stepY=m=>anim==='sneak'&&i===(m<0?1:3)?2:0;
-      headX=7;headY=fall?8+i*2.5:slide?9:rise?[10,7,4][i]:10+(anim==='sneak'?i%2:anim==='crouch'?i:0);
-      const top=headY+12;
-      R(8,top,12,Math.max(4,28-top),skin);R(8,top,2,Math.max(4,28-top),shade);R(18,top,2,Math.max(4,28-top),shade);
-      R(9,26,10,3,short);
-      for(const m of [-1,1]){
-        const kx=m<0?4:19,fy=30-stepY(m);
-        if(jumping){
-          const armX=m<0?5:18,armY=top-4+(m<0?Math.round(sn*2):Math.round(-sn*2));
-          limb(m<0?7:18,top+1,armX,armY,3,2,skin);R(armX-1,armY-1,4,2,skin);
-          const kneeX=m<0?7:17,footX=m<0?5:19;
-          limb(m<0?9:15,26,kneeX,23,4,3,skin);limb(kneeX,23,footX,26,3,2,shade);R(footX,26,5,2,skin);continue;
-        }
-        if(fall){
-          const thighX=m<0?8:16,kneeX=m<0?4:20,footX=m<0?1:23;
-          limb(thighX,26,kneeX,28,4,3,skin);R(thighX,25,5,3,short);
-          limb(kneeX,28,footX,30,3,2,shade);R(footX,30,5,2,skin);
-          const armX=m<0?7:18,handX=m<0?3:22;
-          limb(armX,top+1,handX,30,3,2,skin);R(handX,30,3,2,shade);
-          continue;
-        }
-        if(slide&&m>0){R(15,26,5,4,skin);R(16,29,7,4,skin);R(17,30,1,3,shade);R(19,30,1,3,shade);continue}
-        limb(m<0?9:15,26,kx,25,4,3,skin);
-        limb(m<0?9:15,26,m<0?7:17,25,4,3,short);
-        limb(kx,26,m<0?6:18,fy,3,2,shade);R(m<0?5:18,fy,5,2,skin);
-        const hand=slide?[m<0?1:23,28]:[m<0?8:17,rise?29-up:28];
-        limb(m<0?7:18,top+1,hand[0],hand[1],3,2,skin);R(hand[0],hand[1]+1,3,2,shade);
-      }
-    }
-  }else if(view==='side'){
-    // far limbs first, then body, then near limbs
-    const leg=(s,c)=>{
-      const fx=13+Math.round(s*reach)+(brake?(c===skin?6:-1):0), lift=moving?Math.round(Math.max(0,(s===sn?cs:-cs))*(run?4:2)):0;
-      const hy=25+Math.min(drop,4), fy=floor-2-lift;
-      const steps=Math.max(1,fy-hy);
-      for(let k=0;k<=steps;k++){
-        const t=k/steps, bend=low?Math.round(Math.sin(t*Math.PI)*3):0;
-        R(Math.round(12+(fx-12)*t)+bend,hy+k,3,1,c);
-      }
-      R(fx,fy+1,5,2,c);
-    };
-    const arm=(s,c)=>{
-      const sx=12+lean,sy=18+drop,pump=s;
-      // Sprint form: compact upper arm and sharply bent forearm, like a real runner.
-      const ex=sx+Math.round(pump*(run?5:2)),ey=sy+(run?4:4);
-      const hx=ex+Math.round(pump*(run?-2:1)),hy=ey-(run?5:0);
-      bone(sx,sy,ex,ey,3,c);bone(ex,ey,hx,hy,2,c);R(hx-1,hy,3,3,c);
-    };
-    // sprint: arms swept back; brake: arms thrown forward for balance
-    const swept=(c,phase)=>{const sy=19+drop,swing=Math.round(Math.sin(a+phase)*5);for(let k=0;k<7;k++)R(12+lean-k+Math.round(swing*k/7),sy+Math.round(k*0.35)+(k>4?Math.round(cs):0)-Math.round(swing*0.25),2,2,c);R(3+lean+swing,sy+2+Math.round(cs)-Math.round(swing*0.25),3,3,c)};
-    const thrown=(c,up)=>{const sy=19+drop-up;for(let k=0;k<7;k++)R(13+lean+k,sy-Math.round(k*0.5),2,2,c);R(20+lean,sy-5,3,3,c)};
-    // [knee x, knee y, foot x, foot y] from hip through the eight sprint poses
-    const CYCLE=[[2,4,4,8],[1,4,1,8],[0,4,-3,8],[-2,4,-6,6],[-1,4,-6,3],[2,3,-2,4],[5,2,2,5],[4,3,5,6]];
-    const bone=(x1,y1,x2,y2,w,c)=>{for(let k=0;k<=8;k++)R(Math.round(x1+(x2-x1)*k/8),Math.round(y1+(y2-y1)*k/8),w,2,c)};
-    const runLeg=(f,c)=>{
-      const [kx,ky,fx,fy]=CYCLE[f%8],hx=11+Math.round(lean/2),hy=22+bob;
-      const gy=Math.min(floor-2,hy+fy);
-      bone(hx,hy,hx+kx,hy+ky,3,c);bone(hx+kx,hy+ky,hx+fx,gy,2,c);
-      R(hx+fx,gy+1,4,2,c);
-      bone(hx,hy,hx+Math.round(kx*0.55),hy+Math.round(ky*0.55),4,short);
-    };
-    if(fall)limb(shoulder[0]+1,shoulder[1]+1,12,31,3,2,shade);
-    else if(run)arm(-sn,shade);else if(brake)thrown(shade,2);else arm(-sn,shade);
-    if(run)runLeg(i+4,shade);else leg(-sn,shade);
-    R(10+lean,17+drop,8,8,skin);R(10+lean,17+drop,2,8,shade);R(16+lean,19+drop,2,2,light);
-    R(10+Math.round(lean/2),23+Math.min(drop,5),8,4,short);R(10+Math.round(lean/2),23+Math.min(drop,5),2,4,shortD);
-    if(run)runLeg(i,skin);else{leg(sn,skin);R(12,25+Math.min(drop,4),4,3,short)}
-    // near arm, with a darker back edge so it reads against the chest
-    if(run){R(12+lean,18+drop,3,2,light);arm(sn,skin)}
-    else if(brake){R(11+lean,19+drop,3,2,light);thrown(skin,0)}
-    else if(fall)limb(shoulder[0]+1,shoulder[1]+1,hand[0],hand[1],3,2,skin);
-    else{const sx=11+lean,sy=18+drop,dx=moving?Math.round(sn*(run?5:3)):0,len=run?5:6;
-     for(let k=0;k<=len;k++){const ax=Math.round(sx+dx*k/len),ay=sy+k-(run&&k>3?k-3:0);R(ax,ay,1,1,shade);R(ax+1,ay,2,1,light)}
-     R(sx+dx,sy+len-(run?2:0),1,3,shade);R(sx+dx+1,sy+len-(run?2:0),2,3,skin)}
-  }else{
-    const back=view==='back';
-    for(const m of [-1,1]){
-      const s=m*sn, lift=moving?Math.round(Math.max(0,s)*(run?4:2)):0;
-      const lx=(m<0?9:15)+(brake?m*2:0), spread=low?m*2:0, c=moving&&s<-0.3?shade:skin;
-      const top=25+Math.min(drop,4), bottom=floor-1-lift;
-      if(run){
-        const up=lift>1, kx=up?lx-m:lx;
-        R(lx,top,4,3,skin);
-        if(!up){R(lx,top+3,3,floor-4-top,skin);R(lx+(m<0?-1:0),floor-1,4,2,skin)}
-        else if(back){R(kx,top+3,3,2,shade);R(kx,top+1+(lift>2?0:1),4,3,light);R(kx+1,top+2+(lift>2?0:1),2,1,shade)}
-        else{R(kx,top+1,4,3,light);R(kx+1,top+4,3,2,shade);R(kx,top+6,4,1,shade)}
-        R(lx,top,4,2,short);
-        continue;
-      }
-      if(low){R(lx+spread,top,4,3,c);R(lx+m,top+2,4,Math.max(1,bottom-top-2),c)}
-      else R(lx,top,4,Math.max(1,bottom-top),c);
-      R(lx+(low?m:0)+(m<0?-1:0),bottom,5,2,c);
-    }
-    R(9,17+drop,10,8,skin);R(9,17+drop,1,8,shade);R(18,17+drop,1,8,shade);
-    if(back){R(13,18+drop,2,6,shade);R(10,19+drop,3,1,shade);R(15,19+drop,3,1,shade)}
-    else{R(10,20+drop,3,1,shade);R(15,20+drop,3,1,shade);R(13,22+drop,2,1,shade)}
-    R(9,23+Math.min(drop,5),10,4,short);R(13,25+Math.min(drop,5),2,2,shortD);
-    for(const m of [-1,1]){
-      const swing=moving?Math.round(m*sn*(run?3:2)):0;
-      if(brake){const y=18+drop;for(let k=0;k<6;k++)R(m<0?8-k:18+k,y-Math.round(k*0.4),2,3,skin);R(m<0?1:24,y-3,3,3,skin);continue}
-      if(run){const up=Math.round(m*sn*4);R(m<0?5:20,18+drop,3,5,skin);R(m<0?3:22,20+drop-up,3,4,m*sn<0?shade:skin);continue}
-      const ax=m<0?6:19, len=Math.max(4,6+swing);
-      R(ax,18+drop,3,len,m*sn<-0.3&&moving?shade:skin);
-      R(ax+(low?m:0),18+drop+len,3,2,skin);
+// ---- Jointed pixel survivor: one 3D skeleton, so every facing angle and pose stays consistent ----
+// joint = [right, up, forward] in art pixels; yaw = screen angle he faces (PI/2 = toward the camera)
+const RIG_W=124,RIG_H=116,RIG_OX=62,RIG_OY=68;
+const rigCanvas=document.createElement('canvas');rigCanvas.width=RIG_W;rigCanvas.height=RIG_H;
+const rigCtx=rigCanvas.getContext('2d');
+const rigImg=rigCtx.createImageData(RIG_W,RIG_H),rigZ=new Float32Array(RIG_W*RIG_H);
+const COL={skin:[[190,146,122],[143,103,88],[214,174,148]],hair:[[42,42,62],[24,23,38],[82,84,116]],cloth:[[52,55,68],[33,35,46],[80,84,102]],
+  eye:[[20,14,18],[20,14,18],[20,14,18]],white:[[205,205,212],[205,205,212],[205,205,212]],lip:[[120,70,66],[120,70,66],[120,70,66]],sweat:[[150,205,255],[150,205,255],[235,248,255]]};
+
+// two-bone joint: returns the knee or elbow in the (forward, up) plane
+function rigJoint(a,b,l1,l2,bend){
+  const df=b[2]-a[2],du=b[1]-a[1],d=Math.max(0.5,Math.min(l1+l2-0.05,Math.hypot(df,du)));
+  const base=Math.atan2(du,df),ang=Math.acos(Math.max(-1,Math.min(1,(l1*l1+d*d-l2*l2)/(2*l1*d))));
+  return[(a[0]+b[0])/2,a[1]+Math.sin(base+bend*ang)*l1,a[2]+Math.cos(base+bend*ang)*l1];
+}
+
+// phase p, k = progress of a one-off move, t = seconds
+function rigPose(anim,p,k,t){
+  const s=Math.sin(p),c=Math.cos(p),mix=(a,b,m)=>a+(b-a)*m;
+  const P={hipU:18,hipF:0,hipR:0,lean:0.04,roll:0,foot:[[-3,0,0],[3,0,0.5]],hand:[[-7.5,15,0.5],[7.5,15,0.5]],face:'calm'};
+  const L=(o)=>Object.assign(P,o);
+  if(anim==='idle'){const b=Math.sin(t*2.2)*0.35;L({hipU:19.3+b*0.3,lean:0.04+b*0.02,hand:[[-7.5,15+b,0.5],[7.5,15+b,0.5]]})}
+  else if(anim==='walk'){
+    L({hipU:18.4+Math.abs(c)*0.8,lean:0.09,foot:[[-3,Math.max(0,c)*3,s*6],[3,Math.max(0,-c)*3,-s*6]],hand:[[-7,15+Math.abs(s),-s*5],[7,15+Math.abs(s),s*5]]});
+  }else if(anim==='sprint'){
+    const leg=o=>{const q=p+o,sn=Math.sin(q),cs=Math.cos(q);return[sn*10+1,Math.max(0,cs)*7+Math.max(0,-sn)*2.5]};
+    const a=leg(0),b=leg(Math.PI);
+    L({hipU:16.6+Math.abs(s)*1.6,lean:0.46,foot:[[-2.6,a[1],a[0]],[2.6,b[1],b[0]]],hand:[[-6.5,21+(-s)*4,-s*8+2],[6.5,21+s*4,s*8+2]]});
+  }else if(anim==='brake'){
+    L({hipU:14.5,hipF:-2,lean:-0.32,foot:[[-4,0,9],[4,0,-3]],hand:[[-12,23+s,5],[12,23-s,3]],face:'strain'});
+  }else if(anim==='crouch'||anim==='sneak'){
+    const m=anim==='sneak'?1:0,b=Math.sin(t*2)*0.3;
+    L({hipU:9.5+(m?Math.abs(c)*0.6:b),hipF:-3,lean:0.72,foot:[[-4,m*Math.max(0,c)*2,4+m*s*4],[4,m*Math.max(0,-c)*2,-3-m*s*4]],
+      hand:[[-6,9,7-m*s*2],[6,11,7+m*s*2]]});
+  }else if(anim==='rise'){
+    L({hipU:mix(10,16.5,k),hipF:mix(-4,0,k),lean:mix(0.95,0.5,k),foot:[[-3,0,mix(4,8,k)],[3,mix(0,4,k),mix(-9,-7,k)]],
+      hand:[[-6,mix(3,18,k),mix(10,-2,k)],[6,mix(6,22,k),mix(4,8,k)]],face:'strain'});
+  }else if(anim==='jump'){
+    const J=[
+      {hipU:19.4,lean:0.16,foot:[[-3.2,0,-2.5],[3.2,0.5,0]],hand:[[-8,24,7],[8,24,7]],splay:0.3},
+      {hipU:18,lean:0.2,foot:[[-3.6,5,-3],[3.6,6,1]],hand:[[-10,29,4],[10,29,4]],splay:1},
+      {hipU:17,lean:0.3,foot:[[-4,8.5,0],[4,7.5,4]],hand:[[-12,25,3],[12,25,3]],splay:1.6},
+      {hipU:18,lean:0.1,foot:[[-4,1.5,2],[4,1,4]],hand:[[-12.5,21,2],[12.5,21,2]],splay:0.8}];
+    L(J[k]);
+  }else if(anim==='slide'){
+    L({hipU:6,hipF:-1,lean:-0.6,foot:[[-3,1,13],[5,0,4]],hand:[[-9,2,-9],[9,15,4]],face:'strain'});
+  }else if(anim==='dizzy'){
+    const a=Math.sin(t*3.1),b=Math.cos(t*2.3);
+    L({hipU:16.6+b*0.5,hipR:a*1.8,hipF:b*1.6,roll:a*0.2+Math.sin(t*5.3)*0.05,lean:0.16+b*0.17,
+      foot:[[-4.5,0,1],[4.5,0,-1]],hand:[[-8+a*2,13,3+b*3],[8+a*2,13,3-b*3]],face:'tired'});
+  }
+  return P;
+}
+
+// build the list of body parts for a pose
+function rigParts(P,fall,blink){
+  const parts=[],seg=(a,b,r1,r2,col,bias)=>parts.push({a,b,r1,r2,col,bias:bias||0});
+  const hip=[P.hipR,P.hipU,P.hipF];
+  const up=(d,side)=>[P.hipR+Math.sin(P.roll)*d+(side||0)*Math.cos(P.roll),P.hipU+Math.cos(P.lean)*d-(side||0)*Math.sin(P.roll),P.hipF+Math.sin(P.lean)*d];
+  const chest=up(9),neck=up(11.5),head=up(16.8);
+  head[2]+=0.4;
+  for(let i=0;i<2;i++){
+    const m=i?1:-1,h=[P.hipR+m*2.8,P.hipU,P.hipF],f=[P.foot[i][0]+P.hipR*0.2,P.foot[i][1]+1.2,P.foot[i][2]],kn=rigJoint(h,f,9.4,9.2,1);
+    kn[0]+=m*(P.splay||0);
+    seg(h,kn,3.0,2.3,'skin');seg(kn,f,2.35,1.6,'skin');seg(f,[f[0],Math.max(0.8,f[1]-0.3),f[2]+3.2],1.8,1.55,'skin');
+    seg(h,[h[0]+(kn[0]-h[0])*0.64,h[1]+(kn[1]-h[1])*0.64,h[2]+(kn[2]-h[2])*0.64],3.5,3.05,'cloth',0.3);
+    const sh=up(9.6,m*6),hd=[P.hand[i][0]+P.hipR,P.hand[i][1],P.hand[i][2]],el=rigJoint(sh,hd,7,7,-1);
+    el[0]+=m*0.8;
+    seg(sh,el,2.5,1.85,'skin');seg(el,hd,1.9,1.45,'skin');seg(hd,[hd[0],hd[1]-1.4,hd[2]+0.4],2.0,1.75,'skin');
+    seg(up(8,0),sh,3.5,2.5,'skin');
+  }
+  seg(hip,chest,3.9,5.1,'skin');
+  seg([hip[0],hip[1]-0.3,hip[2]],up(2.4),4.5,4.1,'cloth',0.4);
+  seg(neck,head,2.1,2.1,'skin');
+  // head and hair; offsets are [right, up, forward] from the head centre
+  const H=(r,u,f)=>[head[0]+r,head[1]+u,head[2]+f];
+  seg(head,H(0,-1.7,0.9),4.3,3.1,'skin');
+  seg(H(0,2.3,-1.2),H(0,2.5,0.2),4.5,3.9,'hair',0.2);
+  seg(H(0,1,-2),H(0,-2.6,-2.3),4.4,3,'hair');
+  for(const m of [-1,1]){
+    seg(H(m*3,1.4,-1.6),H(m*3.2,-2.2,-2),3.1,2.2,'hair',0.3);   // thick side mass
+    seg(H(m*3.4,0,-0.8),H(m*3.8,-3.6,-0.4),1.7,0.6,'hair',0.2);
+    seg(H(m*3,2.5,-1),H(m*6,3.2,-2),2,0.5,'hair');                // spikes
+    seg(H(m*2,4,-1.5),H(m*4,6.4,-2.6),1.9,0.5,'hair');
+    seg(H(m*3,0,-2.5),H(m*5,-2.4,-4),2,0.5,'hair');
+    seg(H(m*1.4,4.2,2),H(m*3.5,1.5,3.5),1.6,0.5,'hair',0.3);      // fringe
+  }
+  seg(H(0,4.5,0),H(1.3,7,0.8),2,0.5,'hair');
+  seg(H(0,3.5,-3),H(-0.8,4,-6),2.4,0.5,'hair');
+  seg(H(0,-1,-3.6),H(0,-4,-4.4),2.4,0.6,'hair');
+  seg(H(-0.8,4,2.4),H(0.9,1.8,4.1),1.4,0.5,'hair',0.3);
+  // face: pixels just in front of the head; gone once he is face down
+  const face=[],dot=(r,u,col,depth)=>face.push({p:H(r,u,depth||4.4),col});
+  if(fall<0.55)for(const m of [-1,1]){
+    if(P.face==='tired'){dot(m*1.6,-0.6,'eye',3.9);dot(m*2.6,-0.6,'eye',3.9);dot(m*1.8,-1.6,'lip')}
+    else if(blink)dot(m*2.2,-0.7,'eye',3.9);
+    else{dot(m*2.2,0,'eye',3.9);dot(m*2.2,-1,'eye',3.9)}
+  }
+  if(fall<0.55){
+    if(P.face==='tired'){dot(0,-3,'eye');dot(4.6,0.8,'sweat',2);dot(4.6,-0.2,'sweat',2)}
+    else dot(0,-3,'lip');
+  }
+  // topple forward around the feet, so the chest and face meet the ground
+  if(fall>0){
+    const a=fall*1.53,ca=Math.cos(a),sa=Math.sin(a),rot=v=>[v[0],Math.max(1.6,v[1]*ca-v[2]*sa),v[2]*ca+v[1]*sa];
+    for(const q of parts){q.a=rot(q.a);q.b=rot(q.b)}
+    for(const q of face)q.p=rot(q.p);
+  }
+  return{parts,face,head};
+}
+
+// rasterise with a depth buffer: crisp pixels, no smoothing
+function rigRender(model,yaw,depthK){
+  const d=rigImg.data,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  d.fill(0);rigZ.fill(-1e9);
+  const proj=v=>{const gx=v[2]*cy-v[0]*sy,gy=v[2]*sy+v[0]*cy;return[RIG_OX+gx,RIG_OY-v[1]+gy*depthK,gy+v[1]*0.04]};
+  const put=(x,y,z,rgb)=>{const i=y*RIG_W+x;rigZ[i]=z;d[i*4]=rgb[0];d[i*4+1]=rgb[1];d[i*4+2]=rgb[2];d[i*4+3]=255};
+  for(const q of model.parts){
+    const A=proj(q.a),B=proj(q.b),r=Math.max(q.r1,q.r2),col=COL[q.col],dx=B[0]-A[0],dy=B[1]-A[1],len=dx*dx+dy*dy;
+    for(let y=Math.max(0,Math.floor(Math.min(A[1],B[1])-r));y<=Math.min(RIG_H-1,Math.ceil(Math.max(A[1],B[1])+r));y++)
+    for(let x=Math.max(0,Math.floor(Math.min(A[0],B[0])-r));x<=Math.min(RIG_W-1,Math.ceil(Math.max(A[0],B[0])+r));x++){
+      const t=len?Math.max(0,Math.min(1,((x-A[0])*dx+(y-A[1])*dy)/len)):0,rr=q.r1+(q.r2-q.r1)*t;
+      const nx=x-(A[0]+dx*t),ny=y-(A[1]+dy*t),dist=Math.hypot(nx,ny);
+      if(dist>rr)continue;
+      const z=A[2]+(B[2]-A[2])*t+Math.sqrt(rr*rr-dist*dist)+q.bias;
+      if(z<=rigZ[y*RIG_W+x])continue;
+      const light=(nx*0.55+ny*0.8)/rr;
+      put(x,y,z,light>0.3?col[1]:light<-0.56?col[2]:col[0]);
     }
   }
-  // oversized head
-  const hx=headX===null?7+lean:Math.round(headX),hy=headY===null?3+drop:Math.round(headY);
-  if(view==='side'){R(hx+2,hy+2,9,10,skin);R(hx+1,hy+4,10,6,skin)}
-  else{R(hx+1,hy+2,12,12,skin);R(hx,hy+4,14,8,skin)}
-  if(view==='back'){
-    R(hx+1,hy,12,3,hair);R(hx,hy+2,14,10,hair);R(hx+2,hy+12,10,2,hair);R(hx+3,hy+1,5,1,hairL);R(hx+2,hy+3,3,1,hairL);
-  }else if(view==='front'){
-    R(hx+1,hy,12,4,hair);R(hx,hy+2,14,4,hair);R(hx,hy+6,2,4,hair);R(hx+12,hy+6,2,4,hair);
-    R(hx+3,hy+6,3,1,hair);R(hx+9,hy+6,2,1,hair);R(hx+5,hy-1,4,1,hair);R(hx+3,hy+1,5,1,hairL);
-    for(const ex of [hx+3,hx+9]){
-      if(run)R(ex,hy+8,2,1,eye);
-      else if(blink)R(ex,hy+9,2,1,eye);
-      else{R(ex,hy+7,2,3,eye);R(ex+0.2,hy+7,1,1,'#ded2c2')}
-    }
-    if(run){R(hx+5,hy+12,4,2,eye);R(hx+6,hy+12,2,1,'#e5d8c8')}else R(hx+6,hy+12,2,1,shade);
-  }else{
-    // Side profile keeps the forward fringe and hairline aligned with the front view.
-    // fuller temple/back-side coverage, with a shorter front fringe in profile
-    R(hx+1,hy,10,3,hair);R(hx-1,hy+2,5,6,hair);R(hx,hy+7,3,4,hair);
-    R(hx+7,hy+2,5,3,hair);R(hx+9,hy+4,2,2,hair);R(hx+8,hy+6,2,2,hair);
-    R(hx+2,hy+2,3,2,hair);R(hx+3,hy+1,5,1,hairL);R(hx+8,hy+2,3,1,hairL);
-    if(dizzy){
-      R(hx+7,hy+9,3,1,eye);R(hx+8,hy+10,2,1,eye);
-      R(hx+8,hy+12,1,1,eye);R(hx+9,hy+11,1,1,eye);R(hx+10,hy+12,1,1,eye);
-    }else if(run){R(hx+7,hy+8,2,1,eye);R(hx+6,hy+7,3,1,hair)}
-    else if(!blink){R(hx+7,hy+7,2,3,eye);R(hx+7,hy+7,1,1,'#ded2c2')}
-    else R(hx+7,hy+9,2,1,eye);
-    if(run){R(hx+8,hy+12,3,1,eye);R(hx+9,hy+12,1,1,'#e5d8c8')}
-    else if(!dizzy)R(hx+9,hy+11,2,1,shade);
+  for(const q of model.face){
+    const v=proj(q.p),x=Math.round(v[0]),y=Math.round(v[1]),i=y*RIG_W+x;
+    if(x<0||y<0||x>=RIG_W||y>=RIG_H)continue;
+    if(v[2]+0.9>=rigZ[i])put(x,y,v[2]+2,COL[q.col][0]);
   }
-  // one-pixel outline around everything
-  const img=x.getImageData(0,0,W0,H0),d=img.data,solid=new Uint8Array(W0*H0);
-  for(let p=0;p<W0*H0;p++)solid[p]=d[p*4+3]>0?1:0;
-  x.fillStyle=out;
-  for(let py=0;py<H0;py++)for(let px=0;px<W0;px++){
-    const p=py*W0+px;
-    if(!solid[p]&&((px&&solid[p-1])||(px<W0-1&&solid[p+1])||(py&&solid[p-W0])||(py<H0-1&&solid[p+W0])))x.fillRect(px,py,1,1);
+  // dark outline, plus a line where one limb passes in front of another
+  const edge=[],inner=[];
+  for(let y=1;y<RIG_H-1;y++)for(let x=1;x<RIG_W-1;x++){
+    const i=y*RIG_W+x,near=[i-1,i+1,i-RIG_W,i+RIG_W];
+    if(!d[i*4+3]){if(near.some(j=>d[j*4+3]))edge.push(i)}
+    else if(near.some(j=>d[j*4+3]&&rigZ[j]-rigZ[i]>5.5))inner.push(i);
   }
-  return frameCache[key]=cv;
+  for(const i of inner){d[i*4]*=0.55;d[i*4+1]*=0.55;d[i*4+2]*=0.6}
+  for(const i of edge){d[i*4]=8;d[i*4+1]=7;d[i*4+2]=11;d[i*4+3]=255}
+  rigCtx.putImageData(rigImg,0,0);
 }
 
 function drawWhirlwind(x,u,frame,foreground){
@@ -983,40 +926,59 @@ function drawDizzyGlyph(x,cx,cy,u,frame){
   x.restore();
 }
 
-function drawWarpedSprite(x,img,u,frame){
-  const bands=[[0,6],[6,12],[12,18],[18,24],[24,29],[29,34]];
-  for(let i=0;i<bands.length;i++){
-    const [top,bottom]=bands[i],height=bottom-top;
-    const offset=Math.sin(frame*Math.PI/4+i*1.25)*2.2*u;
-    x.drawImage(img,0,top,28,height,-14*u+offset,(-33+top)*u,28*u,height*u);
+// Draws the jointed model with the game's own states: jump, knockdown, whirlwind spin.
+function drawWarpedSprite(x,img,v,frame){
+  const n=7,h=RIG_H/n;
+  for(let i=0;i<n;i++){
+    const off=Math.sin(frame*Math.PI/4+i*1.25)*2.2*v;
+    x.drawImage(img,0,i*h,RIG_W,h,-RIG_OX*v+off,(i*h-RIG_OY)*v,RIG_W*v,h*v+0.6);
   }
 }
 
 function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
-  const now=performance.now();
+  const now=performance.now(),t=now/1000;
   const knockedDown=knockdownTime>0;
   const recovering=knockedDown&&knockdownTime<=FALL_RECOVERY_TIME;
-  const view=knockedDown&&!recovering?'side':dir==='up'?'back':dir==='down'?'front':'side';
-  const moving=!knockedDown&&mv>0.2, low=!knockedDown&&cr>0.5;
-  const anim=knockedDown?(recovering?'rise':'fall'):slideTime>0?'slide':jumpZ>0?'jump':riseTime>0?'rise':brakeTime>0?'brake':low?(moving?'sneak':'crouch'):moving?(rn>0.4?'sprint':'walk'):'idle';
-  const frames=anim==='sprint'?8:4;
-  const i=anim==='jump'?Math.floor(now/105)%4:anim==='fall'?Math.min(2,Math.floor((FALL_DOWN_TIME-fallPoseTime)/FALL_DOWN_TIME*3)):anim==='rise'&&knockedDown?Math.min(2,Math.floor((FALL_RECOVERY_TIME-knockdownTime)/FALL_RECOVERY_TIME*3)):anim==='slide'?0:anim==='rise'?Math.min(2,Math.floor((1-riseTime/0.26)*3)):anim==='brake'?Math.floor(now/120)%2:moving?Math.floor((((walk/(Math.PI*2))%1+1)%1)*frames):(anim==='idle'&&now%1400>700?1:0);
-  const img=spriteFrame(view,anim,i,!moving&&anim!=='brake'&&view!=='back'&&now%3600<130,knockedDown&&!recovering);
-  const u=sc*1.35;
-  const windFrame=moving?(anim==='sprint'?i:i*2):Math.floor(spinDuration*RUN_ANIM)%8;
+  const moving=!knockedDown&&mv>0.2,low=!knockedDown&&cr>0.5;
+  const steps=n=>Math.round(walk/(Math.PI*2)*n)/n*Math.PI*2;
+  let anim='idle',phase=0,k=0,fall=0;
+  if(knockedDown){
+    anim=recovering?'dizzy':'idle';
+    const smooth=m=>m*m*(3-2*m);
+    fall=recovering?smooth(Math.max(0,knockdownTime/FALL_RECOVERY_TIME)):Math.pow(Math.max(0,Math.min(1,1-fallPoseTime/FALL_DOWN_TIME)),2.2);
+  }else if(slideTime>0)anim='slide';
+  else if(jumpZ>0){anim='jump';const r=jumpV/(jumpBoost?405:292);k=r>0.6?0:r>0.1?1:r>-0.45?2:3}
+  else if(riseTime>0){anim='rise';k=Math.max(0,Math.min(1,1-riseTime/0.26))}
+  else if(brakeTime>0)anim='brake';
+  else if(low){anim=moving?'sneak':'crouch';phase=steps(8)}
+  else if(moving){anim=rn>0.4?'sprint':'walk';phase=steps(anim==='sprint'?12:8)}
+  else if(spinSlowTime>0)anim='dizzy';
+
+  let yaw={down:Math.PI/2,up:-Math.PI/2,right:0,left:Math.PI}[dir];
+  // a face-first fall reads from the side
+  if(knockedDown)yaw=dir==='left'?Math.PI:0;
+  // in-between turning angles while he is being spun
+  else if(spinDuration>=1.5&&spinPointerAngle!==null)yaw=Math.round(spinPointerAngle/(Math.PI/8))*(Math.PI/8);
+
+  const pose=rigPose(anim,phase,k,t);
+  if(spinSlowTime>0)pose.face='tired';
+  else if(pose.face!=='tired')pose.face='calm';
+  rigRender(rigParts(pose,fall,anim==='idle'&&now%3600<130),yaw,0.3+0.3*fall);
+
+  const u=sc*1.35,v=2.45;
+  const windFrame=Math.floor(spinDuration*RUN_ANIM)%8;
   const whirlwind=spinMode&&spinDuration>=3;
   x.save();x.translate(Math.round(px),Math.round(py));
-  const shadowScale=1-Math.min(0.42,jumpZ/190);
-  x.fillStyle='rgba(70,74,86,0.55)';x.beginPath();x.ellipse(0,0,9*u*shadowScale,2.6*u*shadowScale,0,0,Math.PI*2);x.fill();
+  // the shadow stays on the ground while he is in the air
+  const air=1-Math.min(0.42,jumpZ/190);
+  x.fillStyle='rgba(0,0,0,0.45)';x.beginPath();
+  x.ellipse(Math.cos(yaw)*fall*45,jumpZ,(9*u+fall*28)*air,2.8*u*air,0,0,Math.PI*2);x.fill();
   if(whirlwind)drawWhirlwind(x,u,windFrame,false);
   x.save();
   if(!knockedDown)x.scale(1+impact*0.1,1-impact*0.12);
   x.imageSmoothingEnabled=false;
-  if(dir==='left')x.scale(-1,1);
-  // A subtle forward pitch while sprinting; local forward is right after mirroring.
-  if(anim==='sprint'&&view==='side')x.rotate(0.07);
-  if(whirlwind)drawWarpedSprite(x,img,u,windFrame);
-  else x.drawImage(img,-14*u,-33*u,28*u,34*u);
+  if(whirlwind)drawWarpedSprite(x,rigCanvas,v,windFrame);
+  else x.drawImage(rigCanvas,-RIG_OX*v,-RIG_OY*v,RIG_W*v,RIG_H*v);
   x.restore();
   if(whirlwind)drawWhirlwind(x,u,windFrame,true);
   if(whirlwind||knockedDown){
