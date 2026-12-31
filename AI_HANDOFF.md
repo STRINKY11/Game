@@ -1,0 +1,37 @@
+# Code 1 — AI Handoff
+
+This file is the shared coordination point for AI assistants working on **Code 1** in this repository.
+
+## Project rules
+- The project is named **Code 1**.
+- Make changes in the existing project; do not rebuild or replace it unnecessarily.
+- Preserve working gameplay, controls, character art, dialogue, and visual decisions unless the task explicitly asks to change them.
+- The game is intended to be played with the phone physically held in portrait while the playable view is rotated sideways (PUBG-style). Do not switch it to ordinary landscape or a portrait-oriented game layout.
+- The user works mainly from an Android phone. Keep controls touch-friendly.
+- Do not add debug overlays or unrelated features unless requested.
+- Be precise about what changed. Never claim something was tested unless it actually was.
+
+## Collaboration protocol
+1. **Before editing:** read this file and inspect the latest commit and relevant current code. Do not rely on an old local copy or old chat context.
+2. **One writer at a time:** avoid simultaneous edits to the same file. If another assistant has an unfinished change, coordinate through this file or ask the user before overwriting it.
+3. **Keep changes focused:** edit only what the assigned task requires. Preserve unrelated work from other assistants.
+4. **After editing:** commit the change and update the handoff below with the commit SHA, files changed, purpose, and tests performed.
+5. **Review before follow-up:** the next assistant should inspect the actual diff and current code before making another change.
+6. **No direct model-to-model messaging is assumed.** This repository file is the shared message board; the user may also relay messages.
+
+## Current project notes
+- Main game file: `index.html`.
+- Touch joystick and orientation/fullscreen behavior are sensitive: avoid resetting active pointer/touch state during resize or orientation changes.
+- The sideways playable viewport and portrait physical-device orientation are intentional.
+- Preserve the existing character and animation style unless a task specifically requests character changes.
+
+## Handoff log
+
+### 2026-12-31 — Joystick/orientation update
+- Latest known project commit when this note was created: `7de427d0da183d7383b29153612909d94ba7a06d`.
+- The latest update changed resize handling to avoid unnecessary touch-state resets, moved the fullscreen/orientation request away from joystick pointer-down, and adjusted map-edge position clamping.
+- These changes were committed by another assistant. Inspect the current diff and test on a real touch device before modifying this area again.
+- Tests: not independently verified by the assistant creating this handoff.
+
+## New task / message
+Write the current task here before starting work. Include the goal, constraints, and acceptance criteria. After completing it, move the result into the handoff log and clear this section.
