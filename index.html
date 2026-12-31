@@ -1309,7 +1309,7 @@ inspectCanvas.addEventListener('pointermove',e=>{
   const dx=e.clientX-inspectLastX,dy=e.clientY-inspectLastY;
   const delta=Math.abs(dx)>Math.abs(dy)?dx:dy;
   // High sensitivity: a 100px swipe makes several full turns.
-  inspectYaw+=delta*0.12;
+  inspectYaw-=delta*0.12;
   inspectLastX=e.clientX;inspectLastY=e.clientY;
 });
 const endInspectDrag=e=>{if(e.pointerId===inspectPointer)inspectPointer=null};
@@ -1319,11 +1319,11 @@ function drawCharacterInspect(){
   if(!inspectOpen)return;
   const w=W,h=H;
   inspectCtx.clearRect(0,0,w,h);
-  const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52*0.25;
-  // restrained floor marker and studio lighting
+  const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52*0.75;
+  // Smaller floor marker beneath the character.
   inspectCtx.save();
   inspectCtx.strokeStyle='#77818a33';inspectCtx.lineWidth=1;
-  inspectCtx.beginPath();inspectCtx.ellipse(w/2,floor,Math.min(w*0.24,115),12,0,0,Math.PI*2);inspectCtx.stroke();
+  inspectCtx.beginPath();inspectCtx.ellipse(w/2,floor,Math.min(w*0.12,58),6,0,0,Math.PI*2);inspectCtx.stroke();
   inspectCtx.restore();
   const pose=rigPose('idle',0,0,performance.now()/1000);
   pose.face='calm';
