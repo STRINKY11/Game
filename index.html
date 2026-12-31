@@ -62,6 +62,8 @@ let wasSprinting=false,sprintQuipUntil=0;
 let saveTimer=0,dirty=false,turned=false;
 const keys={};
 const dust=[];
+let mapObjects=[];
+fetch('./map.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('map unavailable');return r.json()}).then(data=>{if(data&&data.version===1&&Array.isArray(data.objects))mapObjects=data.objects}).catch(()=>{});
 
 // fixed controls: joystick on bottom-left, crouch & run on bottom-right
 const joyCenter=()=>({x:100,y:H-125});
@@ -1102,6 +1104,28 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   x.restore();
 }
 
+function drawMapObjects(){
+  for(const obj of mapObjects){
+    if(!Array.isArray(obj.strokes))continue;
+    g.save();
+    g.translate(Number(obj.x)||0,Number(obj.y)||0);
+    g.rotate((Number(obj.rotation)||0)*Math.PI/180);
+    g.scale(Number(obj.scale)||1,Number(obj.scale)||1);
+    for(const stroke of obj.strokes){
+      if(!Array.isArray(stroke.points)||!stroke.points.length)continue;
+      g.beginPath();
+      const first=stroke.points[0];
+      g.moveTo((first[0]-200)*0.25,(first[1]-200)*0.25);
+      for(const point of stroke.points.slice(1))g.lineTo((point[0]-200)*0.25,(point[1]-200)*0.25);
+      g.strokeStyle=stroke.color||'#d8d0bd';
+      g.lineWidth=Math.max(0.5,(Number(stroke.size)||4)*0.25);
+      g.lineCap='round';g.lineJoin='round';g.stroke();
+      if(stroke.points.length===1){g.fillStyle=stroke.color||'#d8d0bd';g.beginPath();g.arc((first[0]-200)*0.25,(first[1]-200)*0.25,g.lineWidth/2,0,Math.PI*2);g.fill();}
+    }
+    g.restore();
+  }
+}
+
 function drawHero(){drawPixelHero(g,hero.x,hero.y+18-jumpZ,2.25,hero.dir||'down',step,crouch,runBlend,moveBlend)}
 
 function drawDust(){
@@ -1380,6 +1404,7 @@ function draw(){
   g.fillRect(0,0,W,H);
   g.save();g.scale(zoom,zoom);g.translate(-cx,-cy);
   drawDust();
+  drawMapObjects();
   drawHero();
   g.restore();
   drawControls();
