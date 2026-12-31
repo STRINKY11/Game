@@ -71,6 +71,9 @@ function triggerJump(){
   if(crouching){crouching=false;riseTime=0.26;return}
   if(jumpZ>0||knockdownTime>0||slideTime>0)return;
   const momentum=Math.hypot(hero.vx,hero.vy);
+  stamina=Math.max(0,stamina-12);
+  staminaRegenDelay=0.9;
+  if(stamina<=0)staminaExhausted=true;
   const sprintLeap=running&&momentum>RUN_SPEED*0.55;
   jumpLocked=momentum<12;
   if(jumpLocked){hero.vx=0;hero.vy=0}
@@ -329,7 +332,7 @@ function update(dt){
   momentum=!pushing?0:Math.hypot(hero.vx,hero.vy)>WALK_SPEED*0.9?Math.min(MOMENTUM_TIME,momentum+dt):momentum;
   running=pushing&&far>SPRINT_AT&&momentum>=MOMENTUM_TIME&&!staminaExhausted&&stamina>0;
   if(running){stamina=Math.max(0,stamina-24*dt);staminaRegenDelay=0.9;if(stamina<=0){staminaExhausted=true;running=false;}}
-  else{staminaRegenDelay=Math.max(0,staminaRegenDelay-dt);if(staminaRegenDelay===0){stamina=Math.min(100,stamina+16*dt);if(staminaExhausted&&stamina>=25)staminaExhausted=false;}}
+  else if(!downed&&!spinMode&&spinSlowTime<=0){staminaRegenDelay=Math.max(0,staminaRegenDelay-dt);if(staminaRegenDelay===0){stamina=Math.min(100,stamina+16*dt);if(staminaExhausted&&stamina>=25)staminaExhausted=false;}}
   jogging=pushing&&!running;
   if(pushing){
     if(crouching){crouching=false;riseTime=0.26;impact=0.6}
