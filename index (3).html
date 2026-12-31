@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Code 1</title>
+<meta name="claude:search" content="A top-down RPG starter game with an empty black plain. Use the fixed joystick to walk, run, and crouch around the shadowy shore under drifting ash.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
+#hint{position:fixed;top:12px;left:50%;transform:translateX(-50%);color:#fff;background:#0007;padding:8px 14px;border-radius:20px;font-size:14px;white-space:nowrap;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game world"></canvas>
+<div id="hint">Drag outside the circle to sprint</div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16;
+let zoom=0.55;
+const MIN_ZOOM=0.3,MAX_ZOOM=1.0;
+const SAVE_KEY='black-shore-rpg-v1';
+
+const JOY_R=48,KNOB_R=21;
+const WALK_SPEED=75,CROUCH_SPEED=36,RUN_SPEED=157.5;
+const WALK_ANIM=11.5,CROUCH_ANIM=5.2,RUN_ANIM=13;
+
+let hero={x:SIZE/2,y:SIZE/2,dir:'down',vx:0,vy:0};
+let stick=null,step=0,last=0,W=0,H=0;
+const zoomPointers=new Map();
+let pinchDistance=0;
+let crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
+let crouch=0,runBlend=0,moveBlend=0;
+let jumpZ=0,jumpV=0,jumpBoost=0,jumpLocked=false;
+let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false;
+let spinFallTriggered=false,spinSlowTime=0,knockdownTime=0,fallPoseTime=0;
+const SPIN_CONFIRM_ARC=Math.PI*2,FALL_DOWN_TIME=0.42,FALL_HOLD_TIME=2,FALL_RECOVERY_TIME=0.35;
+const SPIN_BUBBLE_TEXTS=['Imma ballerina....','Who needs booze, awgh','whatever kills me..','imma get killed like this','wheeee'];
+let spinBubbleText=SPIN_BUBBLE_TEXTS[0];
+// physics spring for body lean/sway from inertia
+let leanF=0,leanFV=0,leanS=0,leanSV=0;
+let hairLag=0,dustTimer=0,wasRunMoving=false;
+let saveTimer=0,dirty=false,turned=false;
+const keys={};
+const dust=[];
+
+// fixed controls: joystick on bottom-left, crouch & run on bottom-right
+const joyCenter=()=>({x:84,y:H-84});
+const crouchBtn=()=>({x:W-76,y:H-78,r:28});
+const jumpBtn=()=>({x:W-76,y:H-151,r:28});
+function triggerJump(){
+  if(crouching){crouching=false;riseTime=0.26;return}
+  if(jumpZ>0||knockdownTime>0||slideTime>0)return;
+  const momentum=Math.hypot(hero.vx,hero.vy);
+  const sprintLeap=running&&momentum>RUN_SPEED*0.55;
+  jumpLocked=momentum<12;
+  if(jumpLocked){hero.vx=0;hero.vy=0}
+  jumpV=sprintLeap?405:292;jumpBoost=sprintLeap?1:0;
+  if(sprintLeap){const speed=Math.hypot(hero.vx,hero.vy)||1;hero.vx+=hero.vx/speed*58;hero.vy+=hero.vy/speed*58}
+}
+
+function startSpinFall(){
+  if(spinFallTriggered)return;
+  spinMode=false;spinFallTriggered=true;
+  knockdownTime=FALL_DOWN_TIME+FALL_HOLD_TIME+FALL_RECOVERY_TIME;
+  fallPoseTime=FALL_DOWN_TIME;
+  spinSlowTime=0;impact=0;running=false;brakeTime=0;
+  hero.vx=0;hero.vy=0;
+}
+
+function finishSpin(){
+  if(spinMode&&!spinFallTriggered){
+    if(spinDuration>=6)startSpinFall();
+    else if(spinDuration>=3)spinSlowTime=1.75;
+  }
+  spinMode=false;spinPointerAngle=null;spinLastMoveAt=0;spinArc=0;spinDuration=0;
+}
+
+// shared camera math
+function getCam(){
+  const vw=W/zoom,vh=H/zoom;
+  const clamp=(p,v)=>v>SIZE+40?(SIZE-v)/2:Math.max(-20,Math.min(SIZE-v+20,p-v/2));
+  return{vw,vh,cx:clamp(hero.x,vw),cy:clamp(hero.y,vh)};
+}
+
+function resize(){
+  const d=window.devicePixelRatio||1,hint=document.getElementById('hint');
+  turned=innerHeight>innerWidth;
+  W=turned?innerHeight:innerWidth;H=turned?innerWidth:innerHeight;
+  c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
+  c.style.cssText='position:fixed;top:0;transform-origin:0 0;width:'+W+'px;height:'+H+'px;'+(turned?'left:'+innerWidth+'px;transform:rotate(90deg)':'left:0');
+  hint.style.left=turned?(innerWidth-30)+'px':'50%';
+  hint.style.top=turned?'50%':'12px';
+  hint.style.transform=turned?'translate(-50%,-50%) rotate(90deg)':'translateX(-50%)';
+  stick=null;zoomPointers.clear();pinchDistance=0;finishSpin();spinFallTriggered=false;
+}
+
+const pos=e=>turned?{x:e.clientY,y:innerWidth-e.clientX}:{x:e.clientX,y:e.clientY};
+addEventListener('resize',resize);resize();
+
+c.addEventListener('pointerdown',e=>{
+  const q=pos(e);
+  // jump button (above crouch)
+  const jb=jumpBtn();
+  if(Math.hypot(q.x-jb.x,q.y-jb.y)<=jb.r+12){triggerJump();document.getElementById('hint').style.display='none';return}
+  // crouch button (right side)
+  const cb=crouchBtn();
+  if(Math.hypot(q.x-cb.x,q.y-cb.y)<=cb.r+12){
+    crouching=!crouching;
+    brakeTime=0;riseTime=0;
+    const speed=Math.hypot(hero.vx,hero.vy);
+    if(crouching&&speed>WALK_SPEED*1.25){
+      slideTime=0.5*Math.min(1,speed/RUN_SPEED);impact=1;
+      running=false;sprintBlock=true;
+    }else slideTime=0;
+    document.getElementById('hint').style.display='none';
+    return;
+  }
+  // Two pointers in the middle of the screen adjust the camera zoom.
+  if(q.x>W*0.2&&q.x<W*0.8&&q.y>H*0.15&&q.y<H*0.85){
+    if(zoomPointers.size>=2)return;
+    zoomPointers.set(e.pointerId,q);
+    c.setPointerCapture(e.pointerId);
+    document.getElementById('hint').style.display='none';
+    if(zoomPointers.size===2){
+      const [a,b]=Array.from(zoomPointers.values());
+      pinchDistance=Math.hypot(a.x-b.x,a.y-b.y);
+    }
+    return;
+  }
+  // fixed joystick activation zone (left side)
+  const jc=joyCenter();
+  if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+32){
+    stick={id:e.pointerId,x:q.x,y:q.y};
+    c.setPointerCapture(e.pointerId);
+    spinPointerAngle=Math.hypot(q.x-jc.x,q.y-jc.y)>=JOY_R*0.38?Math.atan2(q.y-jc.y,q.x-jc.x):null;
+    spinLastMoveAt=performance.now();spinArc=0;spinDuration=0;spinMode=false;
+    spinFallTriggered=false;
+    document.getElementById('hint').style.display='none';
+  }
+});
+c.addEventListener('pointermove',e=>{
+  if(zoomPointers.has(e.pointerId)){
+    const q=pos(e);
+    zoomPointers.set(e.pointerId,q);
+    if(zoomPointers.size===2){
+      const [a,b]=Array.from(zoomPointers.values());
+      const distance=Math.hypot(a.x-b.x,a.y-b.y);
+      if(pinchDistance>0&&distance>0)zoom=clampV(zoom*distance/pinchDistance,MIN_ZOOM,MAX_ZOOM);
+      pinchDistance=distance;
+    }
+  }
+  if(stick&&e.pointerId===stick.id){
+    const q=pos(e);
+    const jc=joyCenter(),dx=q.x-jc.x,dy=q.y-jc.y;
+    const radius=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),now=performance.now();
+    if(!spinFallTriggered&&radius>=JOY_R*0.38){
+      if(spinLastMoveAt&&now-spinLastMoveAt>300){
+        if(spinMode)finishSpin();
+        else{spinArc=0;spinDuration=0;spinPointerAngle=null}
+      }
+      if(spinPointerAngle!==null){
+        const delta=Math.atan2(Math.sin(angle-spinPointerAngle),Math.cos(angle-spinPointerAngle));
+        const elapsed=(now-spinLastMoveAt)/1000;
+        if(elapsed>0&&elapsed<=0.3&&Math.abs(delta)>0.025&&Math.abs(delta)<1.3){
+          spinArc+=Math.abs(delta);
+          spinDuration+=Math.min(elapsed,0.08);
+          if(!spinMode&&spinArc>=SPIN_CONFIRM_ARC){
+            spinMode=true;
+            spinBubbleText=SPIN_BUBBLE_TEXTS[Math.floor(Math.random()*SPIN_BUBBLE_TEXTS.length)];
+          }
+        }
+      }
+      spinPointerAngle=angle;
+      spinLastMoveAt=now;
+    }else if(!spinFallTriggered){
+      if(spinMode)finishSpin();
+      else{spinArc=0;spinDuration=0;spinPointerAngle=null;spinLastMoveAt=now}
+    }
+    stick.x=q.x;stick.y=q.y;
+  }
+});
+const end=e=>{
+  if(stick&&e.pointerId===stick.id){
+    finishSpin();
+    stick=null;spinFallTriggered=false;
+  }
+  if(zoomPointers.delete(e.pointerId)&&zoomPointers.size<2)pinchDistance=0;
+};
+c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+addEventListener('keyup',e=>{if(e.code==='Space'||e.key===' ')keys.Space=0});
+
+addEventListener('keydown',e=>{
+  if((e.code==='Space'||e.key===' ')&&!keys.Space){e.preventDefault();triggerJump()}
+  keys[e.key]=1;keys.Space=e.code==='Space'||e.key===' '?1:keys.Space;
+  if(e.key.startsWith('Arrow'))e.preventDefault();
+});
+addEventListener('keyup',e=>keys[e.key]=0);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=0;stick=null;zoomPointers.clear();pinchDistance=0;finishSpin();spinFallTriggered=false;running=false;brakeTime=slideTime=riseTime=0});
+
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const place=(n,extra)=>Array.from({length:n},()=>({x:40+rnd()*(SIZE-80),y:40+rnd()*(SIZE-80),...extra()}));
+const cracks=place(420,()=>({a:rnd()*6.3,l:12+rnd()*30}));
+const ash=Array.from({length:70},()=>({x:rnd(),y:rnd(),v:0.4+rnd(),r:0.6+rnd()*1.6}));
+
+function getState(){return{hero:{x:hero.x,y:hero.y,dir:hero.dir||'down'}}}
+function applyState(d){
+  if(!d||typeof d!=='object')return false;
+  // Accept the current versioned format and older saves from previous builds.
+  const state=d.hero&&typeof d.hero==='object'?d.hero:d;
+  if(!Number.isFinite(state.x)||!Number.isFinite(state.y))return false;
+  hero.x=clampV(state.x,R,SIZE-R);
+  hero.y=clampV(state.y,R,SIZE-R);
+  hero.dir=['up','down','left','right'].includes(state.dir)?state.dir:'down';
+  return true;
+}
+function saveGame(){
+  dirty=false;saveTimer=0;
+  try{
+    const data={version:1,savedAt:Date.now(),hero:getState().hero};
+    localStorage.setItem(SAVE_KEY,JSON.stringify(data));
+    return true;
+  }catch(_){
+    // Keep the game playable even when browser storage is blocked or full.
+    return false;
+  }
+}
+function loadGame(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);
+    if(!raw)return false;
+    const data=JSON.parse(raw);
+    return applyState(data);
+  }catch(_){return false}
+}
+
+const lerp=(a,b,t)=>a+(b-a)*t;
+const clampV=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+
+function spawnDust(x,y,vx,vy,sz,alpha){
+  if(dust.length>40)dust.shift();
+  dust.push({x,y,vx,vy,sz,alpha,life:0.38+Math.random()*0.18,max:0.5});
+}
+
+function update(dt){
+  if(spinLastMoveAt&&performance.now()-spinLastMoveAt>300){
+    if(spinMode)finishSpin();
+    else{spinPointerAngle=null;spinLastMoveAt=0;spinArc=0;spinDuration=0}
+  }
+  spinSlowTime=Math.max(0,spinSlowTime-dt);
+  if(jumpV!==0||jumpZ>0){jumpZ+=jumpV*dt;jumpV-=jumpBoost?900*dt:760*dt;if(jumpZ<=0){jumpZ=0;jumpV=0;jumpBoost=0;jumpLocked=false}}
+  knockdownTime=Math.max(0,knockdownTime-dt);
+  fallPoseTime=Math.max(0,fallPoseTime-dt);
+  if(spinMode&&spinDuration>=6)startSpinFall();
+  if(knockdownTime===0&&spinFallTriggered){
+    spinFallTriggered=false;spinPointerAngle=null;spinLastMoveAt=0;spinArc=0;spinDuration=0;
+  }
+  const downed=(knockdownTime>0&&fallPoseTime<=0)||(spinFallTriggered&&knockdownTime<=0);
+
+  // input direction
+  let ix=(keys.ArrowRight||keys.d||0)-(keys.ArrowLeft||keys.a||0);
+  let iy=(keys.ArrowDown||keys.s||0)-(keys.ArrowUp||keys.w||0);
+  if(stick){
+    const jc=joyCenter();
+    ix=(stick.x-jc.x)/JOY_R;
+    iy=(stick.y-jc.y)/JOY_R;
+  }
+  if(brakeTime>0)brakeTime-=dt;
+  const wasRunning=running,far=Math.hypot(ix,iy);
+  if(!stick||far<=1)sprintBlock=false;
+  if(slideTime>0)slideTime-=dt;
+  if(riseTime>0)riseTime-=dt;
+  impact=Math.max(0,impact-dt*5);
+  running=!!stick&&!sprintBlock&&slideTime<=0&&spinSlowTime===0&&!downed&&far>(crouching?1.3:1.1);
+  if(running){
+    if(crouching){crouching=false;riseTime=0.26;impact=0.6}
+    brakeTime=0;
+  }else if(wasRunning&&!stick&&!crouching){brakeTime=0.45;impact=0.7}
+  else if(stick&&far>=0.15)brakeTime=0;
+  if(slideTime>0){ix=0;iy=0}
+  const ilen=Math.hypot(ix,iy);
+  let moving=ilen>=0.15;
+  if(moving){
+    const k=Math.min(1,ilen)/ilen;
+    ix*=k;iy*=k;
+  }else{
+    ix=0;iy=0;
+  }
+  if(downed){
+    moving=false;ix=0;iy=0;running=false;hero.vx=0;hero.vy=0;
+  }
+  // A jump started from a dead stop stays planted horizontally until landing.
+  if(jumpLocked){moving=false;ix=0;iy=0;running=false;hero.vx=0;hero.vy=0}
+  // smooth stance transitions
+  const cTarget=crouching?1:0;
+  const rTarget=(running&&moving)?1:0;
+  crouch=lerp(crouch,cTarget,Math.min(1,dt*12));
+  if(Math.abs(cTarget-crouch)<0.004)crouch=cTarget;
+  runBlend=lerp(runBlend,rTarget,Math.min(1,dt*(rTarget?9:10)));
+  if(Math.abs(rTarget-runBlend)<0.004)runBlend=rTarget;
+
+  // snap upper body quickly back upright when stopping
+  moveBlend=lerp(moveBlend,moving?1:0,Math.min(1,dt*(moving?10:18)));
+  if(Math.abs((moving?1:0)-moveBlend)<0.004)moveBlend=moving?1:0;
+
+  // velocity with real inertia (heavier drift while running)
+  const targetSpd=downed?0:spinSlowTime>0?WALK_SPEED*0.5:crouching?CROUCH_SPEED:(running?RUN_SPEED:WALK_SPEED);
+  const tvx=ix*targetSpd,tvy=iy*targetSpd;
+  const accel=riseTime>0?2.5:running?4.2:(crouching?7:8.5);
+  const drag=slideTime>0?3.6:brakeTime>0?3.8:(crouching?11:9);
+  const rate=moving?accel:drag;
+
+  const prevVx=hero.vx,prevVy=hero.vy;
+  hero.vx=lerp(hero.vx,tvx,Math.min(1,dt*rate));
+  hero.vy=lerp(hero.vy,tvy,Math.min(1,dt*rate));
+  if(!moving&&Math.hypot(hero.vx,hero.vy)<2){hero.vx=0;hero.vy=0}
+
+  const speedNow=Math.hypot(hero.vx,hero.vy);
+  const ax=dt>0.001?(hero.vx-prevVx)/dt:0;
+  const ay=dt>0.001?(hero.vy-prevVy)/dt:0;
+
+  const oldX=hero.x,oldY=hero.y;
+  hero.x=clampV(hero.x+hero.vx*dt,R,SIZE-R);
+  hero.y=clampV(hero.y+hero.vy*dt,R,SIZE-R);
+  // kill velocity against map walls
+  if(hero.x===R||hero.x===SIZE-R)hero.vx=0;
+  if(hero.y===R||hero.y===SIZE-R)hero.vy=0;
+
+  if(moving){
+    hero.dir=Math.abs(ix)>Math.abs(iy)?(ix>0?'right':'left'):(iy>0?'down':'up');
+  }
+
+  // spring-damped inertia lean & side sway
+  let fX=0,fY=0,sX=0,sY=0;
+  if(hero.dir==='right'){fX=1;sY=1}
+  else if(hero.dir==='left'){fX=-1;sY=-1}
+  else if(hero.dir==='down'){fY=1;sX=-1}
+  else{fY=-1;sX=1}
+
+  // forward acceleration & braking push + steady run lean
+  const fwdVel=hero.vx*fX+hero.vy*fY;
+  const fwdAcc=ax*fX+ay*fY;
+  const sideVel=hero.vx*sX+hero.vy*sY;
+  const targetLeanF=clampV(
+    (fwdVel/RUN_SPEED)*0.22 - (fwdAcc/2000)*0.34,
+    -0.32,0.42
+  );
+  const targetLeanS=clampV((sideVel/RUN_SPEED)*0.26,-0.25,0.25);
+
+  const stiff=running?65:95,damp=running?8.2:11;
+  leanFV+=((targetLeanF-leanF)*stiff-leanFV*damp)*dt;
+  leanF+=leanFV*dt;
+  leanSV+=((targetLeanS-leanS)*stiff-leanSV*damp)*dt;
+  leanS+=leanSV*dt;
+  hairLag=lerp(hairLag,clampV(fwdVel/RUN_SPEED,0,1)+leanF*0.8,Math.min(1,dt*10));
+
+  // walk / crouch-walk / run animation phase
+  if(speedNow>8){
+    const animRate=crouch>0.5
+      ?CROUCH_ANIM*(speedNow/CROUCH_SPEED)
+      :lerp(WALK_ANIM,RUN_ANIM,runBlend)*clampV(speedNow/(running?RUN_SPEED:WALK_SPEED),0.3,1.25);
+    step+=dt*animRate;
+    dirty=true;saveTimer+=dt;
+    if(saveTimer>0.8)saveGame();
+  }else{
+    // gently park step cleanly when standing idle
+    if(dirty)saveGame();
+    if(crouch>0.5){
+      // settle into crisp one-knee-down / one-knee-up idle kneel
+      const targetPhase=Math.PI/2;
+      const diff=Math.atan2(Math.sin(targetPhase-step),Math.cos(targetPhase-step));
+      step+=diff*Math.min(1,dt*10);
+    }else{
+      step=lerp(step,Math.round(step/Math.PI)*Math.PI,Math.min(1,dt*10));
+    }
+  }
+
+  // subtle footstep dust while running or braking from a run
+  const runMoving=running&&speedNow>RUN_SPEED*0.6;
+  if(runMoving){
+    dustTimer-=dt;
+    if(dustTimer<=0){
+      dustTimer=0.11;
+      spawnDust(
+        hero.x-hero.vx*0.03+(Math.random()-0.5)*14,
+        hero.y+12+(Math.random()-0.5)*6,
+        -hero.vx*0.16+(Math.random()-0.5)*18,
+        -hero.vy*0.12-8-Math.random()*14,
+        4+Math.random()*4,0.34
+      );
+    }
+  }else if(wasRunMoving&&speedNow>80){
+    // skid puff when braking from a run
+    for(let i=0;i<3;i++){
+      spawnDust(
+        hero.x+(Math.random()-0.5)*18,
+        hero.y+12+(Math.random()-0.5)*6,
+        hero.vx*0.12+(Math.random()-0.5)*28,
+        -10-Math.random()*18,
+        5+Math.random()*4,0.42
+      );
+    }
+  }
+  wasRunMoving=runMoving;
+  if(slideTime>0&&Math.random()<dt*30)spawnDust(hero.x-hero.vx*0.05+(Math.random()-0.5)*16,hero.y+17,-hero.vx*0.1,-6-Math.random()*10,4+Math.random()*4,0.45);
+  if(brakeTime>0.2&&speedNow>25&&Math.random()<dt*22)spawnDust(hero.x+hero.vx*0.08+(Math.random()-0.5)*14,hero.y+16,hero.vx*0.1,-8-Math.random()*12,4+Math.random()*4,0.45);
+
+  for(let i=dust.length-1;i>=0;i--){
+    const d=dust[i];
+    d.x+=d.vx*dt;d.y+=d.vy*dt;
+    d.vx*=Math.pow(0.2,dt);d.vy*=Math.pow(0.2,dt);
+    d.sz+=dt*14;d.life-=dt;
+    if(d.life<=0)dust.splice(i,1);
+  }
+  if(Math.abs(oldX-hero.x)>0.01||Math.abs(oldY-hero.y)>0.01)dirty=true;
+}
+
+// 2-bone IK solver so knees and elbows stay anatomically accurate
+function ik(hx,hy,ax,ay,L1,L2,bend){
+  const dx=ax-hx,dy=ay-hy;
+  const maxD=L1+L2-0.15,minD=Math.abs(L1-L2)+0.15;
+  const d=clampV(Math.hypot(dx,dy)||0.001,minD,maxD);
+  const ang=Math.atan2(dy,dx);
+  const cosA=clampV((L1*L1+d*d-L2*L2)/(2*L1*d),-1,1);
+  const a=Math.acos(cosA);
+  return{x:hx+Math.cos(ang+bend*a)*L1,y:hy+Math.sin(ang+bend*a)*L1};
+}
+
+// outlined rounded limb segment for seamless joints
+function capsule(x,x1,y1,x2,y2,w,fill,stroke,sw){
+  x.lineCap='round';x.lineJoin='round';
+  x.strokeStyle=stroke;x.lineWidth=w+(sw||0.85);
+  x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();
+  x.strokeStyle=fill;x.lineWidth=w;
+  x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();
+}
+
+// left and right profile facing right (+x), mirrored for left
+function sideFigure(x,px,py,sc,m,walk,cr,rn,mv){
+  const skin='#d9a47e',shade='#b98464',line='#7d5138',shorts='#4b4e57',shortEdge='#15161b';
+  const path=(col,d,stroke,w)=>{const p=new Path2D(d);x.fillStyle=col;x.fill(p);if(stroke){x.strokeStyle=stroke;x.lineWidth=w||0.4;x.stroke(p)}};
+  const curve=(col,w,d)=>{x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d))};
+  const oval=(col,cx,cy,rx,ry)=>{x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,rx,ry,0,0,7);x.fill()};
+
+  const sW=Math.sin(walk);
+  const cW=Math.cos(walk);
+  const activeRun=rn*mv;
+
+  // bob & flight phase: running pops slightly upward each stride
+  const walkBob=Math.abs(cW)*1.4*mv*(1-cr)*(1-rn);
+  const runBob=(Math.pow(Math.abs(sW),1.15)*4.0-1.5)*activeRun;
+  const crouchBob=(1-Math.abs(sW))*0.9*cr*mv;
+
+  // hip coordinates (standing y=-21.4 for naturally straight legs, crouching low y=-12.5)
+  const hipX=lerp(0,-1.5,cr)+activeRun*1.2;
+  const hipY=lerp(-21.4,-12.5,cr)-walkBob-runBob+crouchBob;
+
+  // torso pitch: crouch bends forward when moving and snaps upright when stopped; run leans athletic forward
+  const crouchLean=cr*(0.03+0.36*mv);
+  const runLean=activeRun*0.33;
+  const walkLean=(1-cr)*(1-rn)*mv*0.06;
+  const bodyTilt=crouchLean+runLean+walkLean+leanF*0.5;
+
+  x.save();x.translate(px,py);x.scale(sc*m,sc);
+
+  // dynamic ground shadow (widens when kneeling, shrinks slightly mid-stride while running)
+  const shW=13+cr*3.8-Math.max(0,runBob)*0.7;
+  oval('#000a',cr*-1,0,shW,4+cr*0.7);
+
+  // leg target solver for a given phase offset (0 or PI)
+  function legPose(off){
+    const ph=walk+off;
+    const sp=Math.sin(ph);
+    const cp=Math.cos(ph);
+
+    // 1) walking target
+    const wStride=sp*7.0*mv;
+    const wLift=Math.max(0,cp)*3.5*mv;
+    const wax=wStride,way=-1.6-wLift;
+
+    // 2) running target (long forward stride, high trailing kick-back)
+    const rStride=sp*14.5;
+    const rLift=(sp>0?Math.pow(sp,1.2)*4.2:Math.pow(-sp,1.1)*9.5);
+    const rax=rStride-1.0,ray=-2-rLift;
+
+    // 3) crouching target: p=0 is KNEE DOWN behind, p=1 is KNEE UP planted forward
+    // when idle (mv=0), sin(walk) parked at +1 so front leg=1 (knee up) and back leg=0 (knee down)
+    const p=(sp+1)*0.5;
+    const cLift=Math.max(0,cp)*3.0*mv;
+    const cax=lerp(-13.0,9.0,p);
+    const cay=lerp(-2.5,-2.0,p)-cLift;
+    const cFootTilt=lerp(0.55,0,p);
+
+    let ax=lerp(wax,rax,activeRun);
+    let ay=lerp(way,ray,activeRun);
+    let footTilt=activeRun*lerp(0.45,-0.22,(sp+1)*0.5);
+
+    ax=lerp(ax,cax,cr);
+    ay=lerp(ay,cay,cr);
+    footTilt=lerp(footTilt,cFootTilt,cr);
+
+    const k=ik(hipX,hipY,ax,ay,10.2,10.2,-1);
+    return{ax,ay,kx:k.x,ky:k.y,footTilt,kneeDown:cr*(1-p)};
+  }
+
+  function drawLeg(pose,col){
+    // subtle knee contact shadow when kneeling down
+    if(pose.kneeDown>0.35&&pose.ky>-5.5){
+      oval('#0008',pose.kx,0.2,4.4*pose.kneeDown,1.8*pose.kneeDown);
+    }
+    // shin (knee -> ankle)
+    capsule(x,pose.kx,pose.ky,pose.ax,pose.ay,4.3,col,line,0.7);
+    // thigh (hip -> knee)
+    capsule(x,hipX,hipY,pose.kx,pose.ky,5.4,col,line,0.7);
+    // shorts covering upper thigh
+    const sx=lerp(hipX,pose.kx,0.68),sy=lerp(hipY,pose.ky,0.68);
+    capsule(x,hipX,hipY-0.4,sx,sy,7.1,shorts,shortEdge,1.0);
+    // foot anchored cleanly at ankle
+    x.save();x.translate(pose.ax,pose.ay);x.rotate(pose.footTilt);
+    path(col,'M-2.2 -1.6L2 -1.6Q3.2 .4 6.8 .8L6.6 2.5L-2.4 2.5Q-3.2 .8 -2.2 -1.6Z',line,0.35);
+    for(let t=0;t<3;t++)curve(line,0.25,`M${5.6-t*1.1} 1.5v.9`);
+    x.restore();
+  }
+
+  // upper body helper rotated around hip
+  function drawUpper(fn){
+    x.save();x.translate(hipX,hipY);x.rotate(bodyTilt);x.translate(0,20);fn();x.restore();
+  }
+
+  // articulated 2-bone arm with bent elbow pumping during run
+  function drawArm(off,col){
+    const ph=walk+off;
+    const sp=Math.sin(ph);
+    const shX=0,shY=-35;
+    // walking swing
+    const wSwing=sp*5.8*mv;
+    const wEx=wSwing*0.42-0.6,wEy=-27.5;
+    const wHx=wSwing*1.12,wHy=-20-Math.abs(sp)*1.1*mv;
+
+    // running pump: crisp ~90° bent elbow driving forward and back
+    const rSwing=sp*9.5;
+    const rEx=rSwing*0.65-2.0,rEy=-28.5-Math.max(0,-sp)*1.5;
+    const rHx=rSwing+3.8,rHy=-25.5-sp*3.4;
+
+    // crouching arms: poised/bent naturally near knee height
+    const cSwing=sp*4.2*mv;
+    const cEx=1.4+cSwing*0.35,cEy=-28.5;
+    const cHx=6.6+cSwing*0.9,cHy=-24.2-Math.max(0,sp)*1.4*mv;
+
+    let ex=lerp(wEx,rEx,activeRun),ey=lerp(wEy,rEy,activeRun);
+    let hx=lerp(wHx,rHx,activeRun),hy=lerp(wHy,rHy,activeRun);
+    ex=lerp(ex,cEx,cr);ey=lerp(ey,cEy,cr);
+    hx=lerp(hx,cHx,cr);hy=lerp(hy,cHy,cr);
+
+    // upper arm + forearm
+    capsule(x,shX,shY,ex,ey,4.2,col,line,0.65);
+    capsule(x,ex,ey,hx,hy,3.6,col,line,0.65);
+    // fist/hand aligned with forearm angle
+    const fa=Math.atan2(hy-ey,hx-ex);
+    x.save();x.translate(hx,hy);x.rotate(fa-Math.PI/2);
+    path(col,'M-1.7 -0.8L1.8 -0.8L2 2.2L-1.7 2.2Z',line,0.3);
+    for(let i=0;i<3;i++){curve(line,1.15,`M${-0.9+i*1.0} 1.8l.1 2.2`);curve(col,0.75,`M${-0.9+i*1.0} 1.8l.1 2.2`)}
+    curve(line,1.3,'M1.3 -.2q1.8 .8 1.4 2.4');curve(col,0.9,'M1.3 -.2q1.8 .8 1.4 2.4');
+    x.restore();
+  }
+
+  const backLeg=legPose(Math.PI);
+  const frontLeg=legPose(0);
+
+  // layer order: back arm -> back leg -> front leg -> torso/head -> front arm
+  drawUpper(()=>drawArm(0,shade));
+  drawLeg(backLeg,shade);
+  drawLeg(frontLeg,skin);
+  drawUpper(()=>{
+    oval(shorts,0,-20,4.8,4.2);
+    // torso
+    path('#8a8d96','M-4.5 -38Q2 -40 5 -34Q6.5 -30 4.5 -25L4.5 -19L-4.5 -19L-4 -28Q-6 -34 -4.5 -38Z','#5b5e67',0.5);
+    // head counter-rotates slightly so eyes stay looking forward when leaning
+    x.save();x.translate(0,-38);x.rotate(-bodyTilt*0.58);x.translate(0,38);
+    path(skin,'M-2.4 -43L2.6 -43L2.4 -38Q0 -37 -2.4 -38Z',line,0.3);
+    path(skin,'M-6 -50Q-6 -55 0 -55Q6 -55 6 -49L6.2 -47.6L8 -45.2L6 -44.4Q6.4 -41 3 -40.4Q-2 -40 -4 -43Q-6 -46 -6 -50Z',line,0.35);
+    oval('#f4f1ec',3.6,-47,1,0.95);oval('#0b0b0d',4,-47,0.55,0.65);curve('#141419',0.7,'M2.2 -49.1q1.6 -.8 3.2 0');
+    curve('#8e4f43',0.6,'M3.6 -42.4h1.8');oval(skin,-1.2,-46.4,1.5,2.1);curve(line,0.35,'M-.8 -47.6q-1.4 1 0 2.4');
+    // hair anchored firmly to scalp with subtle inertia sway
+    x.save();x.translate(0,-50);x.rotate(-hairLag*0.025);x.translate(-hairLag*0.28,50);
+    path('#141419','M7 -52L4.5 -51.5L4 -53L1 -50.5L.5 -48.5L-2.5 -49L-3 -43.5L-5 -45L-6 -41.5Q-9 -47 -8 -52L-6 -53Q-5 -58 1 -57.5L3 -59L4 -56.5L8 -55.5L6 -54.5Z','#050508',0.5);
+    curve('#383846',0.5,'M-4 -54q3 -2 7 -.5M-6 -50q0 -2 2 -3');
+    x.restore();
+    x.restore();
+    // front arm + clean skin shoulder blend
+    drawArm(Math.PI,skin);
+    oval(skin,0,-35,2.3,2.2);
+  });
+  x.restore();
+}
+
+// front and back views with real knee-down/knee-up crouch, running bounce & inertia sway
+function figure(x,px,py,sc,dir,walk,cr=0,rn=0,mv=0){
+  if(dir==='left'||dir==='right')return sideFigure(x,px,py,sc,dir==='left'?-1:1,walk,cr,rn,mv);
+  const back=dir==='up';
+  const skin='#d9a47e',shade='#b98464',line='#7d5138',shorts='#4b4e57',shortEdge='#15161b';
+  const path=(col,d,stroke,w)=>{const p=new Path2D(d);x.fillStyle=col;x.fill(p);if(stroke){x.strokeStyle=stroke;x.lineWidth=w||0.4;x.stroke(p)}};
+  const curve=(col,w,d)=>{x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D(d))};
+  const oval=(col,cx,cy,rx,ry,rot)=>{x.fillStyle=col;x.beginPath();x.ellipse(cx,cy,rx,ry,rot||0,0,7);x.fill()};
+
+  const sW=Math.sin(walk);
+  const cW=Math.cos(walk);
+  const activeRun=rn*mv;
+
+  const walkBob=Math.abs(cW)*1.4*mv*(1-cr)*(1-rn);
+  const runBob=(Math.pow(Math.abs(sW),1.15)*4.2-1.6)*activeRun;
+  const crouchBob=(1-Math.abs(sW))*0.85*cr*mv;
+
+  const hipDrop=cr*8.0;
+  const hipY=-20.6+hipDrop-walkBob-runBob+crouchBob;
+  const bodySway=leanS*0.48+sW*(activeRun*0.07+cr*mv*0.045);
+
+  x.save();x.translate(px,py);x.scale(sc*(back?-1:1),sc);
+
+  const shW=16+cr*3.5-Math.max(0,runBob)*0.8;
+  oval('#000a',0,0,shW,4+cr*0.7);
+
+  // legs in front/back perspective
+  // In crouch: p=0 is KNEE DOWN (touching ground), p=1 is KNEE UP (bent high in front, foot planted!)
+  for(const [m,off,col] of [[-1,Math.PI,shade],[1,0,skin]]){
+    const ph=walk+off;
+    const sp=Math.sin(ph);
+    const cp=Math.cos(ph);
+    const p=(sp+1)*0.5; // 0..1
+
+    const spread=4.8+cr*2.5;
+    const hx=m*spread*0.85,hy=hipY;
+
+    // standing/walk leg
+    const wLift=Math.max(0,sp)*3.2*mv;
+    const wKneeY=-10.8-wLift*0.5,wKneeX=m*spread;
+    const wFootY=-1.8-wLift,wFootX=m*(spread+0.4);
+
+    // running leg (higher lift & perspective foreshortening)
+    const rLift=Math.max(0,sp)*6.8;
+    const rKneeY=-11.5-rLift*0.8,rKneeX=m*(spread+0.8);
+    const rFootY=-2-rLift*1.05,rFootX=m*(spread+0.2);
+
+    // crouching leg: p=0 -> knee DROPPED right onto ground (y≈-2.4); p=1 -> knee UP high (y≈-13.2)
+    const cLift=Math.max(0,cp)*2.5*mv;
+    const cKneeX=m*(spread+lerp(0.8,2.0,p));
+    const cKneeY=lerp(-2.4,-13.2,p)-cLift*0.5;
+    const cFootX=m*(spread+lerp(1.4,0.8,p));
+    const cFootY=lerp(-3.2,-1.5,p)-cLift;
+    const kneeScale=lerp(1.12,1.25,p)*cr+(1-cr);
+
+    let kx=lerp(wKneeX,rKneeX,activeRun),ky=lerp(wKneeY,rKneeY,activeRun);
+    let ax=lerp(wFootX,rFootX,activeRun),ay=lerp(wFootY,rFootY,activeRun);
+    kx=lerp(kx,cKneeX,cr);ky=lerp(ky,cKneeY,cr);
+    ax=lerp(ax,cFootX,cr);ay=lerp(ay,cFootY,cr);
+
+    // knee contact shadow on ground when kneeling
+    if(cr*(1-p)>0.35&&ky>-5.5){
+      oval('#0008',kx,0.5,4.6*cr*(1-p),2.0*cr*(1-p));
+    }
+
+    if(cr>0.2&&p>0.5){
+      // knee raised UP toward camera (foot planted below knee)
+      capsule(x,kx,ky,ax,ay,4.8,col,line,0.75);
+      capsule(x,hx,hy,kx,ky,6.0,shorts,shortEdge,0.9);
+      oval(col,kx,ky,3.4*kneeScale,3.0*kneeScale);
+      curve(line,0.4,`M${kx-1.8} ${ky+1.1}q1.8 1 3.6 0`);
+    }else{
+      capsule(x,hx,hy,kx,ky,5.6,col,line,0.75);
+      capsule(x,kx,ky,ax,ay,4.5,col,line,0.75);
+      capsule(x,hx,hy,lerp(hx,kx,0.65),lerp(hy,ky,0.65),7.4,shorts,shortEdge,1.0);
+      if(cr>0.35)oval(col,kx,ky,3.1,2.6);
+    }
+
+    // foot
+    const footW=lerp(4.0,3.2,cr*(1-p));
+    x.save();x.translate(ax,ay+1.2);
+    path(col,`M${-footW*0.7} -1.8L${footW*0.7} -1.8Q${footW*1.15} 0 ${footW} 1.4L${-footW*0.8} 1.4Q${-footW} 0 ${-footW*0.7} -1.8Z`,line,0.35);
+    if(!back&&!(cr>0.5&&p<0.4)){
+      for(let t=0;t<4;t++){
+        const tx=m*(footW*0.6-t*1.15);
+        curve(line,0.2,`M${tx} -.1v1.2`);
+      }
+    }
+    x.restore();
+  }
+
+  // upper body with inertia sway, crouch dip (extra dip when moving forward), and run bounce
+  const crouchDip=cr*(0.3+1.7*mv);
+  const scaleY=1-crouchDip*0.025-activeRun*0.03;
+  x.save();
+  x.translate(0,hipY+20+crouchDip);
+  x.rotate(bodySway);
+  x.scale(1+activeRun*0.03,scaleY);
+
+  // arm helper (alternating pumping arms in front/back perspective)
+  function drawArm(m,off,col){
+    const ph=walk+off;
+    const sp=Math.sin(ph);
+    const shX=m*9.5,shY=-35;
+    const swing=sp*(activeRun?7.2:3.2)*mv;
+    const reachX=m*(12.5+cr*2.8)+swing;
+    const reachY=-22-sp*(activeRun*4.8+mv*2.0*(1-activeRun))-cr*3.6;
+    const ex=m*(10.8+cr*2.2)+swing*0.42;
+    const ey=-29-sp*(activeRun*2.8+mv*0.8)-cr*1.6;
+    const handSc=1+sp*activeRun*0.16;
+
+    capsule(x,shX,shY,ex,ey,4.5,col,line,0.7);
+    capsule(x,ex,ey,reachX,reachY,3.9,col,line,0.7);
+    x.save();x.translate(reachX,reachY);x.scale(handSc,handSc);
+    path(col,'M-1.8 -0.8L1.8 -0.8L2 2.4L-1.8 2.4Z',line,0.3);
+    for(let i=0;i<4;i++){const fx=-1.3+i*0.92,fl=i==1||i==2?2.8:2.2;
+      curve(line,1.1,`M${fx} 2.2v${fl}`);curve(col,0.7,`M${fx} 2.2v${fl}`)}
+    curve(line,1.3,`M${m*1.4} .3q${m*1.9} .8 ${m*1.6} 2.6`);
+    curve(col,0.9,`M${m*1.4} .3q${m*1.9} .8 ${m*1.6} 2.6`);
+    x.restore();
+  }
+
+  // shorts waistband connecting legs seamlessly
+  oval(shorts,0,-20,9.0,4.2);
+
+  drawArm(-1,0,shade);
+  path('#8a8d96','M-9 -37Q-4 -39 -3 -38Q0 -34 3 -38Q4 -39 9 -37L8 -31Q7 -27 6.5 -19L-6.5 -19Q-7 -27 -8 -31Z','#5b5e67',0.5);
+  path(skin,'M-3 -38Q0 -34 3 -38L2.6 -40L-2.6 -40Z');
+  if(!back)curve('#6d7079',0.6,'M-6 -31q3 2 6 0q3 2 6 0M0 -30v9M-5 -20h10');
+
+  // neck and head (slight extra tuck forward during crouch-move/run)
+  const headDrop=cr*1.5*mv+activeRun*1.2;
+  x.save();x.translate(0,headDrop);
+  path(skin,'M-2.6 -42L2.6 -42L2.8 -38Q0 -36.5 -2.8 -38Z',line,0.3);
+  oval(skin,-6.6,-47,1.5,2.2);oval(skin,6.9,-47,1.3,2);curve(line,0.35,'M-7 -48q-.8 1.2 .3 2.2');
+  path(skin,'M-6.6 -50Q-7 -44 -3.5 -41.5Q0 -39.6 3.8 -41.5Q7 -44 6.8 -50Q6 -55 0 -55Q-6 -55 -6.6 -50Z',line,0.35);
+  if(!back){
+    for(const ex of [-1.6,3.6]){
+      oval('#f4f1ec',ex,-47,1.55,0.95);oval('#3a4a63',ex+0.3,-47,0.8,0.8);oval('#0b0b0d',ex+0.4,-47,0.4,0.4);oval('#fff',ex+0.6,-47.3,0.2,0.2);
+      curve('#2a1a12',0.35,`M${ex-1.6} -47.3q1.6 -1.2 3.2 0`);curve('#141419',0.7,`M${ex-1.8} -49.2q1.8 -.9 3.5 -.1`);
+    }
+    curve(line,0.45,'M1.4 -46.4L2.4 -44L1 -43.6');curve('#8e4f43',0.7,'M-.6 -42.1q1.7 .7 3.4 0');
+  }
+  x.save();x.translate(leanS*0.8,-Math.abs(hairLag)*0.25);
+  if(back){
+    path('#141419','M-7.6 -48Q-9 -57 -1 -57.5L2 -59L3 -56.5L7.5 -56L6.5 -54Q9 -50 7 -44L5 -45L3 -41L1 -43.5L-2 -41L-3.5 -44L-6 -42Z','#050508',0.5);
+    curve('#383846',0.5,'M-4 -54q3 -2 6 -1M-5 -50q1 3 0 5M2 -51q1 3 0 5');
+  }else{
+    path('#141419','M-7.4 -46L-8.4 -52L-6 -52Q-6 -58 0 -57.5L2 -59L3 -56.5L7 -57.5L6.5 -55Q9.5 -53 8 -47L6.6 -50L5.5 -53L2.5 -50.5L2 -53L-2 -50.5L-2 -52.5L-5 -49.5L-5.6 -46.5Z','#050508',0.5);
+    curve('#383846',0.5,'M-4 -54q3 -2 6 -1M3 -54q2 0 3.5 2');
+  }
+  x.restore();
+  x.restore();
+
+  drawArm(1,Math.PI,skin);
+  x.restore();
+  x.restore();
+}
+
+// ---- Jointed pixel survivor: one 3D skeleton, so every facing angle and pose stays consistent ----
+// joint = [right, up, forward] in art pixels; yaw = screen angle he faces (PI/2 = toward the camera)
+const RIG_W=124,RIG_H=116,RIG_OX=62,RIG_OY=68;
+const rigCanvas=document.createElement('canvas');rigCanvas.width=RIG_W;rigCanvas.height=RIG_H;
+const rigCtx=rigCanvas.getContext('2d');
+const rigImg=rigCtx.createImageData(RIG_W,RIG_H),rigZ=new Float32Array(RIG_W*RIG_H);
+const COL={skin:[[190,146,122],[143,103,88],[214,174,148]],hair:[[42,42,62],[24,23,38],[82,84,116]],cloth:[[52,55,68],[33,35,46],[80,84,102]],
+  eye:[[20,14,18],[20,14,18],[20,14,18]],white:[[205,205,212],[205,205,212],[205,205,212]],lip:[[120,70,66],[120,70,66],[120,70,66]],sweat:[[150,205,255],[150,205,255],[235,248,255]]};
+
+// two-bone joint: returns the knee or elbow in the (forward, up) plane
+function rigJoint(a,b,l1,l2,bend){
+  const df=b[2]-a[2],du=b[1]-a[1],d=Math.max(0.5,Math.min(l1+l2-0.05,Math.hypot(df,du)));
+  const base=Math.atan2(du,df),ang=Math.acos(Math.max(-1,Math.min(1,(l1*l1+d*d-l2*l2)/(2*l1*d))));
+  return[(a[0]+b[0])/2,a[1]+Math.sin(base+bend*ang)*l1,a[2]+Math.cos(base+bend*ang)*l1];
+}
+
+// phase p, k = progress of a one-off move, t = seconds
+function rigPose(anim,p,k,t){
+  const s=Math.sin(p),c=Math.cos(p),mix=(a,b,m)=>a+(b-a)*m;
+  const P={hipU:18,hipF:0,hipR:0,lean:0.04,roll:0,foot:[[-3,0,0],[3,0,0.5]],hand:[[-7.5,15,0.5],[7.5,15,0.5]],face:'calm'};
+  const L=(o)=>Object.assign(P,o);
+  if(anim==='idle'){const b=Math.sin(t*2.2)*0.35;L({hipU:19.3+b*0.3,lean:0.04+b*0.02,hand:[[-7.5,15+b,0.5],[7.5,15+b,0.5]]})}
+  else if(anim==='walk'){
+    L({hipU:18.4+Math.abs(c)*0.8,lean:0.09,foot:[[-3,Math.max(0,c)*3,s*6],[3,Math.max(0,-c)*3,-s*6]],hand:[[-7,15+Math.abs(s),-s*5],[7,15+Math.abs(s),s*5]]});
+  }else if(anim==='sprint'){
+    const leg=o=>{const q=p+o,sn=Math.sin(q),cs=Math.cos(q);return[sn*10+1,Math.max(0,cs)*7+Math.max(0,-sn)*2.5]};
+    const a=leg(0),b=leg(Math.PI);
+    L({hipU:16.6+Math.abs(s)*1.6,lean:0.46,foot:[[-2.6,a[1],a[0]],[2.6,b[1],b[0]]],hand:[[-6.5,21+(-s)*4,-s*8+2],[6.5,21+s*4,s*8+2]]});
+  }else if(anim==='brake'){
+    L({hipU:14.5,hipF:-2,lean:-0.32,foot:[[-4,0,9],[4,0,-3]],hand:[[-12,23+s,5],[12,23-s,3]],face:'strain'});
+  }else if(anim==='crouch'||anim==='sneak'){
+    const m=anim==='sneak'?1:0,b=Math.sin(t*2)*0.3;
+    L({hipU:9.5+(m?Math.abs(c)*0.6:b),hipF:-3,lean:0.72,foot:[[-4,m*Math.max(0,c)*2,4+m*s*4],[4,m*Math.max(0,-c)*2,-3-m*s*4]],
+      hand:[[-6,9,7-m*s*2],[6,11,7+m*s*2]]});
+  }else if(anim==='rise'){
+    L({hipU:mix(10,16.5,k),hipF:mix(-4,0,k),lean:mix(0.95,0.5,k),foot:[[-3,0,mix(4,8,k)],[3,mix(0,4,k),mix(-9,-7,k)]],
+      hand:[[-6,mix(3,18,k),mix(10,-2,k)],[6,mix(6,22,k),mix(4,8,k)]],face:'strain'});
+  }else if(anim==='jump'){
+    const J=[
+      {hipU:19.4,lean:0.16,foot:[[-3.2,0,-2.5],[3.2,0.5,0]],hand:[[-8,24,7],[8,24,7]],splay:0.3},
+      {hipU:18,lean:0.2,foot:[[-3.6,5,-3],[3.6,6,1]],hand:[[-10,29,4],[10,29,4]],splay:1},
+      {hipU:17,lean:0.3,foot:[[-4,8.5,0],[4,7.5,4]],hand:[[-12,25,3],[12,25,3]],splay:1.6},
+      {hipU:18,lean:0.1,foot:[[-4,1.5,2],[4,1,4]],hand:[[-12.5,21,2],[12.5,21,2]],splay:0.8}];
+    L(J[k]);
+  }else if(anim==='slide'){
+    L({hipU:6,hipF:-1,lean:-0.6,foot:[[-3,1,13],[5,0,4]],hand:[[-9,2,-9],[9,15,4]],face:'strain'});
+  }else if(anim==='dizzy'){
+    const a=Math.sin(t*3.1),b=Math.cos(t*2.3);
+    L({hipU:16.6+b*0.5,hipR:a*1.8,hipF:b*1.6,roll:a*0.2+Math.sin(t*5.3)*0.05,lean:0.16+b*0.17,
+      foot:[[-4.5,0,1],[4.5,0,-1]],hand:[[-8+a*2,13,3+b*3],[8+a*2,13,3-b*3]],face:'tired'});
+  }
+  return P;
+}
+
+// build the list of body parts for a pose
+function rigParts(P,fall,blink){
+  const parts=[],seg=(a,b,r1,r2,col,bias)=>parts.push({a,b,r1,r2,col,bias:bias||0});
+  const hip=[P.hipR,P.hipU,P.hipF];
+  const up=(d,side)=>[P.hipR+Math.sin(P.roll)*d+(side||0)*Math.cos(P.roll),P.hipU+Math.cos(P.lean)*d-(side||0)*Math.sin(P.roll),P.hipF+Math.sin(P.lean)*d];
+  const chest=up(9),neck=up(11.5),head=up(16.8);
+  head[2]+=0.4;
+  for(let i=0;i<2;i++){
+    const m=i?1:-1,h=[P.hipR+m*2.8,P.hipU,P.hipF],f=[P.foot[i][0]+P.hipR*0.2,P.foot[i][1]+1.2,P.foot[i][2]],kn=rigJoint(h,f,9.4,9.2,1);
+    kn[0]+=m*(P.splay||0);
+    seg(h,kn,3.0,2.3,'skin');seg(kn,f,2.35,1.6,'skin');seg(f,[f[0],Math.max(0.8,f[1]-0.3),f[2]+3.2],1.8,1.55,'skin');
+    seg(h,[h[0]+(kn[0]-h[0])*0.64,h[1]+(kn[1]-h[1])*0.64,h[2]+(kn[2]-h[2])*0.64],3.5,3.05,'cloth',0.3);
+    const sh=up(9.6,m*6),hd=[P.hand[i][0]+P.hipR,P.hand[i][1],P.hand[i][2]],el=rigJoint(sh,hd,7,7,-1);
+    el[0]+=m*0.8;
+    seg(sh,el,2.5,1.85,'skin');seg(el,hd,1.9,1.45,'skin');seg(hd,[hd[0],hd[1]-1.4,hd[2]+0.4],2.0,1.75,'skin');
+    seg(up(8,0),sh,3.5,2.5,'skin');
+  }
+  seg(hip,chest,3.9,5.1,'skin');
+  seg([hip[0],hip[1]-0.3,hip[2]],up(2.4),4.5,4.1,'cloth',0.4);
+  seg(neck,head,2.1,2.1,'skin');
+  // head and hair; offsets are [right, up, forward] from the head centre
+  const H=(r,u,f)=>[head[0]+r,head[1]+u,head[2]+f];
+  seg(head,H(0,-1.7,0.9),4.3,3.1,'skin');
+  seg(H(0,2.3,-1.2),H(0,2.5,0.2),4.5,3.9,'hair',0.2);
+  seg(H(0,1,-2),H(0,-2.6,-2.3),4.4,3,'hair');
+  for(const m of [-1,1]){
+    seg(H(m*3,1.4,-1.6),H(m*3.2,-2.2,-2),3.1,2.2,'hair',0.3);   // thick side mass
+    seg(H(m*3.4,0,-0.8),H(m*3.8,-3.6,-0.4),1.7,0.6,'hair',0.2);
+    seg(H(m*3,2.5,-1),H(m*6,3.2,-2),2,0.5,'hair');                // spikes
+    seg(H(m*2,4,-1.5),H(m*4,6.4,-2.6),1.9,0.5,'hair');
+    seg(H(m*3,0,-2.5),H(m*5,-2.4,-4),2,0.5,'hair');
+    seg(H(m*1.4,4.2,2),H(m*3.5,1.5,3.5),1.6,0.5,'hair',0.3);      // fringe
+  }
+  seg(H(0,4.5,0),H(1.3,7,0.8),2,0.5,'hair');
+  seg(H(0,3.5,-3),H(-0.8,4,-6),2.4,0.5,'hair');
+  seg(H(0,-1,-3.6),H(0,-4,-4.4),2.4,0.6,'hair');
+  seg(H(-0.8,4,2.4),H(0.9,1.8,4.1),1.4,0.5,'hair',0.3);
+  // face: pixels just in front of the head; gone once he is face down
+  const face=[],dot=(r,u,col,depth)=>face.push({p:H(r,u,depth||4.4),col});
+  if(fall<0.55)for(const m of [-1,1]){
+    if(P.face==='tired'){dot(m*1.6,-0.6,'eye',3.9);dot(m*2.6,-0.6,'eye',3.9);dot(m*1.8,-1.6,'lip')}
+    else if(blink)dot(m*2.2,-0.7,'eye',3.9);
+    else{dot(m*2.2,0,'eye',3.9);dot(m*2.2,-1,'eye',3.9)}
+  }
+  if(fall<0.55){
+    if(P.face==='tired'){dot(0,-3,'eye');dot(4.6,0.8,'sweat',2);dot(4.6,-0.2,'sweat',2)}
+    else dot(0,-3,'lip');
+  }
+  // topple forward around the feet, so the chest and face meet the ground
+  if(fall>0){
+    const a=fall*1.53,ca=Math.cos(a),sa=Math.sin(a),rot=v=>[v[0],Math.max(1.6,v[1]*ca-v[2]*sa),v[2]*ca+v[1]*sa];
+    for(const q of parts){q.a=rot(q.a);q.b=rot(q.b)}
+    for(const q of face)q.p=rot(q.p);
+  }
+  return{parts,face,head};
+}
+
+// rasterise with a depth buffer: crisp pixels, no smoothing
+function rigRender(model,yaw,depthK){
+  const d=rigImg.data,cy=Math.cos(yaw),sy=Math.sin(yaw);
+  d.fill(0);rigZ.fill(-1e9);
+  const proj=v=>{const gx=v[2]*cy-v[0]*sy,gy=v[2]*sy+v[0]*cy;return[RIG_OX+gx,RIG_OY-v[1]+gy*depthK,gy+v[1]*0.04]};
+  const put=(x,y,z,rgb)=>{const i=y*RIG_W+x;rigZ[i]=z;d[i*4]=rgb[0];d[i*4+1]=rgb[1];d[i*4+2]=rgb[2];d[i*4+3]=255};
+  for(const q of model.parts){
+    const A=proj(q.a),B=proj(q.b),r=Math.max(q.r1,q.r2),col=COL[q.col],dx=B[0]-A[0],dy=B[1]-A[1],len=dx*dx+dy*dy;
+    for(let y=Math.max(0,Math.floor(Math.min(A[1],B[1])-r));y<=Math.min(RIG_H-1,Math.ceil(Math.max(A[1],B[1])+r));y++)
+    for(let x=Math.max(0,Math.floor(Math.min(A[0],B[0])-r));x<=Math.min(RIG_W-1,Math.ceil(Math.max(A[0],B[0])+r));x++){
+      const t=len?Math.max(0,Math.min(1,((x-A[0])*dx+(y-A[1])*dy)/len)):0,rr=q.r1+(q.r2-q.r1)*t;
+      const nx=x-(A[0]+dx*t),ny=y-(A[1]+dy*t),dist=Math.hypot(nx,ny);
+      if(dist>rr)continue;
+      const z=A[2]+(B[2]-A[2])*t+Math.sqrt(rr*rr-dist*dist)+q.bias;
+      if(z<=rigZ[y*RIG_W+x])continue;
+      const light=(nx*0.55+ny*0.8)/rr;
+      put(x,y,z,light>0.3?col[1]:light<-0.56?col[2]:col[0]);
+    }
+  }
+  for(const q of model.face){
+    const v=proj(q.p),x=Math.round(v[0]),y=Math.round(v[1]),i=y*RIG_W+x;
+    if(x<0||y<0||x>=RIG_W||y>=RIG_H)continue;
+    if(v[2]+0.9>=rigZ[i])put(x,y,v[2]+2,COL[q.col][0]);
+  }
+  // dark outline, plus a line where one limb passes in front of another
+  const edge=[],inner=[];
+  for(let y=1;y<RIG_H-1;y++)for(let x=1;x<RIG_W-1;x++){
+    const i=y*RIG_W+x,near=[i-1,i+1,i-RIG_W,i+RIG_W];
+    if(!d[i*4+3]){if(near.some(j=>d[j*4+3]))edge.push(i)}
+    else if(near.some(j=>d[j*4+3]&&rigZ[j]-rigZ[i]>5.5))inner.push(i);
+  }
+  for(const i of inner){d[i*4]*=0.55;d[i*4+1]*=0.55;d[i*4+2]*=0.6}
+  for(const i of edge){d[i*4]=8;d[i*4+1]=7;d[i*4+2]=11;d[i*4+3]=255}
+  rigCtx.putImageData(rigImg,0,0);
+}
+
+function drawWhirlwind(x,u,frame,foreground){
+  const phase=frame/8*Math.PI*2;
+  x.save();
+  x.strokeStyle='#f5f5f5';x.lineWidth=Math.max(1,1.1*u);x.lineCap='round';x.globalAlpha=foreground?0.78:0.38;
+  for(let band=0;band<4;band++){
+    const y=-31*u+band*8*u;
+    const offset=Math.sin(phase+band*1.4)*2*u;
+    const radius=(8+Math.cos(phase+band*1.4)*1.2)*u;
+    const start=phase+band*0.8+(foreground?Math.PI:0);
+    x.beginPath();x.ellipse(offset,y,radius,2*u,start,start,start+Math.PI);x.stroke();
+  }
+  x.restore();
+}
+
+function drawDizzyGlyph(x,cx,cy,u,frame){
+  const phase=frame/8*Math.PI*2;
+  x.save();x.translate(cx,cy);x.rotate(phase/2);
+  x.strokeStyle='#fff';x.lineWidth=Math.max(1,0.65*u);x.lineCap='round';x.lineJoin='round';
+  x.beginPath();x.moveTo(0,-7*u);
+  x.bezierCurveTo(8*u,-8*u,9*u,5*u,0,7*u);
+  x.bezierCurveTo(-8*u,6*u,-7*u,-5*u,0,-5*u);
+  x.bezierCurveTo(5*u,-5*u,5*u,3*u,0,3*u);
+  x.bezierCurveTo(-3*u,3*u,-3*u,-1*u,0,-1*u);
+  x.stroke();
+  x.restore();
+}
+
+// Draws the jointed model with the game's own states: jump, knockdown, whirlwind spin.
+function drawWarpedSprite(x,img,v,frame){
+  const n=7,h=RIG_H/n;
+  for(let i=0;i<n;i++){
+    const off=Math.sin(frame*Math.PI/4+i*1.25)*2.2*v;
+    x.drawImage(img,0,i*h,RIG_W,h,-RIG_OX*v+off,(i*h-RIG_OY)*v,RIG_W*v,h*v+0.6);
+  }
+}
+
+function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
+  const now=performance.now(),t=now/1000;
+  const knockedDown=knockdownTime>0;
+  const recovering=knockedDown&&knockdownTime<=FALL_RECOVERY_TIME;
+  const moving=!knockedDown&&mv>0.2,low=!knockedDown&&cr>0.5;
+  const steps=n=>Math.round(walk/(Math.PI*2)*n)/n*Math.PI*2;
+  let anim='idle',phase=0,k=0,fall=0;
+  if(knockedDown){
+    anim=recovering?'dizzy':'idle';
+    const smooth=m=>m*m*(3-2*m);
+    fall=recovering?smooth(Math.max(0,knockdownTime/FALL_RECOVERY_TIME)):Math.pow(Math.max(0,Math.min(1,1-fallPoseTime/FALL_DOWN_TIME)),2.2);
+  }else if(slideTime>0)anim='slide';
+  else if(jumpZ>0){anim='jump';const r=jumpV/(jumpBoost?405:292);k=r>0.6?0:r>0.1?1:r>-0.45?2:3}
+  else if(riseTime>0){anim='rise';k=Math.max(0,Math.min(1,1-riseTime/0.26))}
+  else if(brakeTime>0)anim='brake';
+  else if(low){anim=moving?'sneak':'crouch';phase=steps(8)}
+  else if(moving){anim=rn>0.4?'sprint':'walk';phase=steps(anim==='sprint'?12:8)}
+  else if(spinSlowTime>0)anim='dizzy';
+
+  let yaw={down:Math.PI/2,up:-Math.PI/2,right:0,left:Math.PI}[dir];
+  // a face-first fall reads from the side
+  if(knockedDown)yaw=dir==='left'?Math.PI:0;
+  // in-between turning angles while he is being spun
+  else if(spinDuration>=1.5&&spinPointerAngle!==null)yaw=Math.round(spinPointerAngle/(Math.PI/8))*(Math.PI/8);
+
+  const pose=rigPose(anim,phase,k,t);
+  if(spinSlowTime>0)pose.face='tired';
+  else if(pose.face!=='tired')pose.face='calm';
+  rigRender(rigParts(pose,fall,anim==='idle'&&now%3600<130),yaw,0.3+0.3*fall);
+
+  const u=sc*1.35,v=2.45;
+  const windFrame=Math.floor(spinDuration*RUN_ANIM)%8;
+  const whirlwind=spinMode&&spinDuration>=3;
+  x.save();x.translate(Math.round(px),Math.round(py));
+  // the shadow stays on the ground while he is in the air
+  const air=1-Math.min(0.42,jumpZ/190);
+  x.fillStyle='rgba(0,0,0,0.45)';x.beginPath();
+  x.ellipse(Math.cos(yaw)*fall*45,jumpZ,(9*u+fall*28)*air,2.8*u*air,0,0,Math.PI*2);x.fill();
+  if(whirlwind)drawWhirlwind(x,u,windFrame,false);
+  x.save();
+  if(!knockedDown)x.scale(1+impact*0.1,1-impact*0.12);
+  x.imageSmoothingEnabled=false;
+  if(whirlwind)drawWarpedSprite(x,rigCanvas,v,windFrame);
+  else x.drawImage(rigCanvas,-RIG_OX*v,-RIG_OY*v,RIG_W*v,RIG_H*v);
+  x.restore();
+  if(whirlwind)drawWhirlwind(x,u,windFrame,true);
+  if(whirlwind||knockedDown){
+    const bx=8*u,by=-38*u,pad=4*u,maxTextWidth=42*u;
+    const text=whirlwind?spinBubbleText:'';
+    x.font=(4*u)+'px monospace';x.textAlign='center';x.textBaseline='middle';
+    const lines=[];
+    if(text){
+      for(const word of text.split(/\s+/)){
+        const last=lines.length-1,candidate=last>=0?lines[last]+' '+word:word;
+        if(last>=0&&x.measureText(candidate).width>maxTextWidth)lines.push(word);
+        else if(last>=0)lines[last]=candidate;
+        else lines.push(word);
+      }
+    }
+    const lineWidths=lines.map(line=>x.measureText(line).width);
+    const bw=lines.length?Math.max(42*u,Math.max(...lineWidths)+pad*2):20*u;
+    const bh=lines.length?Math.max(12*u,lines.length*6*u+6*u):18*u,cx=bx+bw/2;
+    x.fillStyle='rgba(19,20,23,0.92)';x.strokeStyle='#a79b88';x.lineWidth=Math.max(1,0.55*u);
+    x.beginPath();x.roundRect(bx,by,bw,bh,3*u);x.fill();x.stroke();
+    x.beginPath();x.moveTo(13*u,by+bh);x.lineTo(11*u,by+bh+4*u);x.lineTo(19*u,by+bh);x.fill();
+    if(lines.length){
+      x.fillStyle='#ddd1c0';
+      const firstY=by+bh/2-(lines.length-1)*3*u;
+      lines.forEach((line,index)=>x.fillText(line,cx,firstY+index*6*u,maxTextWidth));
+    }
+    else drawDizzyGlyph(x,cx,by+bh/2,u,Math.floor(now/90)%8);
+  }
+  x.restore();
+}
+
+function drawHero(){drawPixelHero(g,hero.x,hero.y+18-jumpZ,2.25,hero.dir||'down',step,crouch,runBlend,moveBlend)}
+
+function drawDust(){
+  for(const d of dust){
+    const a=d.alpha*(d.life/d.max);
+    g.fillStyle=`rgba(180,175,195,${a.toFixed(3)})`;
+    g.beginPath();g.arc(d.x,d.y,d.sz,0,7);g.fill();
+  }
+}
+
+function drawActionBtn(b,active,label,drawIcon,activeFill,activeBorder,activeText){
+  g.fillStyle=active?activeFill:'#15151dcc';
+  g.strokeStyle=active?activeBorder:'#8c8ca8bb';
+  g.lineWidth=1.8;
+  g.beginPath();g.arc(b.x,b.y,b.r,0,7);g.fill();g.stroke();
+
+  g.save();g.translate(b.x,b.y+1);
+  drawIcon(active?activeText:'#e6e6f0');
+  g.restore();
+
+  g.font='600 10px system-ui,sans-serif';
+  g.textAlign='center';g.textBaseline='top';
+  g.fillStyle=active?activeBorder:'#c8c8dc';
+  g.fillText(label,b.x,b.y+b.r+5);
+}
+
+function drawControls(){
+  g.save();
+
+  // jump button (above crouch)
+  drawActionBtn(jumpBtn(),jumpZ>0,'JUMP',col=>{
+    g.fillStyle=col;g.strokeStyle=col;g.lineWidth=2.4;g.lineCap='round';g.lineJoin='round';
+    g.beginPath();g.moveTo(0,10);g.lineTo(0,-8);g.moveTo(-7,-1);g.lineTo(0,-9);g.lineTo(7,-1);g.stroke();
+  },'#263d55ee','#8ec9f0','#eaf7ff');
+
+  // crouch button (bottom-right)
+  drawActionBtn(crouchBtn(),crouching,'CROUCH',col=>{
+    g.fillStyle=col;g.strokeStyle=col;g.lineCap='round';g.lineJoin='round';
+    if(crouching){
+      // one knee down, one knee up kneeling silhouette
+      g.beginPath();g.arc(2,-9,3.5,0,7);g.fill();
+      g.lineWidth=3.0;
+      g.beginPath();
+      g.moveTo(1,-4);g.lineTo(-2,3); // torso
+      g.lineTo(-2,10);g.lineTo(-10,10); // back knee down
+      g.moveTo(-2,3);g.lineTo(7,3);g.lineTo(6,11); // front knee up
+      g.stroke();
+      g.lineWidth=2.2;g.beginPath();g.moveTo(0,-1);g.lineTo(7,1);g.stroke();
+    }else{
+      g.beginPath();g.arc(0,-12,3.5,0,7);g.fill();
+      g.lineWidth=3.0;
+      g.beginPath();g.moveTo(0,-7);g.lineTo(0,2);g.lineTo(-4,11);g.moveTo(0,2);g.lineTo(4,11);g.stroke();
+      g.lineWidth=2.2;g.beginPath();g.moveTo(-5,-2);g.lineTo(5,-2);g.stroke();
+    }
+  },'#4a1220ee','#e07b8d','#ffe8ec');
+
+  // fixed joystick (bottom-left)
+  const jc=joyCenter();
+  g.fillStyle='#11111899';
+  g.strokeStyle='#8c8ca877';
+  g.lineWidth=1.8;
+  g.beginPath();g.arc(jc.x,jc.y,JOY_R,0,7);g.fill();g.stroke();
+
+  g.strokeStyle='#ffffff28';g.lineWidth=2;
+  for(const [tx,ty] of [[0,-1],[1,0],[0,1],[-1,0]]){
+    g.beginPath();
+    g.moveTo(jc.x+tx*(JOY_R-11),jc.y+ty*(JOY_R-11));
+    g.lineTo(jc.x+tx*(JOY_R-5),jc.y+ty*(JOY_R-5));
+    g.stroke();
+  }
+
+  let kx=jc.x,ky=jc.y;
+  if(stick){
+    const dx=stick.x-jc.x,dy=stick.y-jc.y,k=Math.min(1,JOY_R/(Math.hypot(dx,dy)||1));
+    kx=jc.x+dx*k;ky=jc.y+dy*k;
+  }
+  g.fillStyle=stick?'#ffffffaa':'#ffffff55';
+  g.strokeStyle='#ffffff44';g.lineWidth=1.2;
+  g.beginPath();g.arc(kx,ky,KNOB_R,0,7);g.fill();g.stroke();
+  g.restore();
+}
+
+
+const scenery=place(190,()=>({type:rnd()<0.42?'grass':rnd()<0.72?'rock':rnd()<0.88?'shrub':'ruin',s:0.65+rnd()*0.8,seed:rnd()*9}));
+const lamps=place(9,()=>({phase:rnd()*6.28}));
+function shoreX(y){return 1840+Math.sin(y*0.006)*48+Math.sin(y*0.017)*17}
+function drawWorld(cx,cy,VW,VH,t){
+  g.fillStyle='#172329';g.fillRect(0,0,SIZE,SIZE);
+  // broken, muted ground tiles
+  for(let y=Math.max(0,Math.floor(cy/72)*72);y<Math.min(SIZE,cy+VH+72);y+=72){
+    for(let x=Math.max(0,Math.floor(cx/72)*72);x<Math.min(SIZE,cx+VW+72);x+=72){
+      const n=((Math.floor(x/72)*17+Math.floor(y/72)*31)%7);
+      g.fillStyle=n<2?'#1a2930':n<4?'#19262c':'#172329';
+      g.fillRect(x,y,70,70);
+      g.fillStyle='#26343a';g.fillRect(x+8+(n*5),y+11,2,2);
+    }
+  }
+  // worn path leading toward the coast
+  g.lineCap='round';g.strokeStyle='#343438';g.lineWidth=116;g.beginPath();
+  g.moveTo(120,2050);g.bezierCurveTo(560,1830,720,1550,1050,1370);g.bezierCurveTo(1320,1210,1450,900,shoreX(760)-35,760);g.stroke();
+  g.strokeStyle='#514a43';g.lineWidth=76;g.stroke();
+  g.strokeStyle='#62584b';g.lineWidth=2;g.setLineDash([8,18]);g.stroke();g.setLineDash([]);
+  // sand shelf and deep water on the eastern edge
+  g.beginPath();g.moveTo(SIZE,0);g.lineTo(shoreX(0),0);
+  for(let y=0;y<=SIZE;y+=24)g.lineTo(shoreX(y),y);
+  g.lineTo(SIZE,SIZE);g.closePath();g.fillStyle='#172c35';g.fill();
+  g.beginPath();g.moveTo(shoreX(0)-74,0);
+  for(let y=0;y<=SIZE;y+=24)g.lineTo(shoreX(y)-74,y);
+  for(let y=SIZE;y>=0;y-=24)g.lineTo(shoreX(y)+8,y);
+  g.closePath();g.fillStyle='#6a6250';g.fill();
+  // stepped wave highlights
+  for(let y=Math.max(0,Math.floor(cy/54)*54);y<Math.min(SIZE,cy+VH+54);y+=54){
+    const x=shoreX(y)+105+Math.sin(t*0.7+y)*13;
+    g.fillStyle='#31515a';g.fillRect(x,y+8,30,3);g.fillRect(x+14,y+14,18,2);
+    g.fillStyle='#789095';g.fillRect(x+8,y+7,8,2);
+  }
+  // pixel stones, scrub and dead coastal plants
+  for(const o of scenery){
+    if(o.x<cx-45||o.x>cx+VW+45||o.y<cy-45||o.y>cy+VH+45||o.x>shoreX(o.y)-95)continue;
+    const s=o.s, x=Math.round(o.x), y=Math.round(o.y);
+    if(o.type==='grass'){
+      g.fillStyle='#263b35';g.fillRect(x-5*s,y-2*s,10*s,4*s);
+      g.fillStyle='#49604a';g.fillRect(x-3*s,y-9*s,3*s,8*s);g.fillRect(x+2*s,y-7*s,3*s,6*s);
+      g.fillStyle='#788064';g.fillRect(x-2*s,y-10*s,2*s,3*s);
+    }else if(o.type==='rock'){
+      g.fillStyle='#0d171b';g.fillRect(x-10*s,y-3*s,22*s,10*s);
+      g.fillStyle='#465057';g.fillRect(x-8*s,y-7*s,15*s,10*s);
+      g.fillStyle='#788087';g.fillRect(x-5*s,y-6*s,6*s,2*s);
+    }else if(o.type==='shrub'){
+      g.fillStyle='#101b1b';g.fillRect(x-12*s,y-5*s,24*s,12*s);
+      g.fillStyle='#293b32';g.fillRect(x-9*s,y-10*s,17*s,10*s);
+      g.fillStyle='#4a5841';g.fillRect(x-5*s,y-9*s,5*s,3*s);
+    }else{
+      g.fillStyle='#11191d';g.fillRect(x-16*s,y-7*s,32*s,14*s);
+      g.fillStyle='#485057';g.fillRect(x-14*s,y-12*s,28*s,12*s);
+      g.fillStyle='#747b7b';g.fillRect(x-9*s,y-11*s,9*s,3*s);
+      g.fillStyle='#252e33';g.fillRect(x-3*s,y-17*s,5*s,6*s);
+    }
+  }
+  // fragments of an old stone wall around the abandoned shore
+  for(let i=0;i<18;i++){
+    const x=280+i*88,y=310+Math.sin(i*1.7)*42;
+    if(x<cx-80||x>cx+VW+80||y<cy-80||y>cy+VH+80)continue;
+    g.fillStyle='#10191d';g.fillRect(x-19,y-8,42,18);
+    g.fillStyle='#39434a';g.fillRect(x-17,y-13,37,15);
+    g.fillStyle='#596168';g.fillRect(x-12,y-12,11,3);
+    g.fillStyle='#202b30';g.fillRect(x+2,y-5,13,6);
+  }
+  // old lanterns: warm pools of light and chunky iron posts
+  for(const p of lamps){
+    if(p.x>shoreX(p.y)-110||p.x<cx-100||p.x>cx+VW+100||p.y<cy-100||p.y>cy+VH+100)continue;
+    const glow=0.65+Math.sin(t*2+p.phase)*0.12;
+    const grd=g.createRadialGradient(p.x,p.y-17,2,p.x,p.y-17,58);
+    grd.addColorStop(0,'rgba(224,155,83,'+(0.13*glow)+')');grd.addColorStop(1,'rgba(224,155,83,0)');
+    g.fillStyle=grd;g.fillRect(p.x-60,p.y-77,120,120);
+    g.fillStyle='#111719';g.fillRect(p.x-3,p.y-18,6,22);
+    g.fillStyle='#55534b';g.fillRect(p.x-6,p.y-23,12,7);
+    g.fillStyle='#e2a45d';g.fillRect(p.x-2,p.y-21,4,4);
+  }
+  // boundary stones
+  g.strokeStyle='#090e12';g.lineWidth=18;g.strokeRect(0,0,SIZE,SIZE);
+  g.strokeStyle='#6d2930';g.lineWidth=3;g.strokeRect(8,8,SIZE-16,SIZE-16);
+}
+function draw(){
+  const {cx,cy}=getCam();
+  g.fillStyle='#111316';
+  g.fillRect(0,0,W,H);
+  g.save();g.scale(zoom,zoom);g.translate(-cx,-cy);
+  drawDust();
+  drawHero();
+  g.restore();
+  drawControls();
+}
+
+function loop(t){
+  update(Math.min(0.05,(t-last)/1000||0));last=t;draw();requestAnimationFrame(loop);
+}
+addEventListener('pagehide',()=>{if(dirty)saveGame()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty)saveGame()});
+addEventListener('blur',()=>{running=false;brakeTime=0});
+window.claude?.hot?.snapshot(()=>getState());
+function start(d){loadGame();if(d&&Object.keys(d).length)applyState(d);requestAnimationFrame(loop)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
