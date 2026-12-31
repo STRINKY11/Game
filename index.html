@@ -1308,7 +1308,7 @@ function drawCharacterInspect(){
   if(!inspectOpen)return;
   const w=W,h=H;
   inspectCtx.clearRect(0,0,w,h);
-  const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52*0.5;
+  const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52*0.25;
   // restrained floor marker and studio lighting
   inspectCtx.save();
   inspectCtx.strokeStyle='#77818a33';inspectCtx.lineWidth=1;
