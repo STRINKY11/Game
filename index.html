@@ -43,7 +43,7 @@ const WALK_SPEED=75,CROUCH_SPEED=36,RUN_SPEED=157.5;
 const WALK_ANIM=11.5,CROUCH_ANIM=5.2,RUN_ANIM=13;
 
 let hero={x:SIZE/2,y:SIZE/2,dir:'down',vx:0,vy:0};
-let stick=null,step=0,last=0,W=0,H=0;
+let stick=null,stickAxis=null,step=0,last=0,W=0,H=0;
 const zoomPointers=new Map();
 let pinchDistance=0;
 let jogging=false,momentum=0,runTime=0,crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
@@ -187,7 +187,7 @@ c.addEventListener('pointerdown',e=>{
   // fixed joystick activation zone (left side)
   const jc=joyCenter();
   if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+32){
-    stick={id:e.pointerId,x:q.x,y:q.y};
+    stick={id:e.pointerId,x:q.x,y:q.y};stickAxis=null;
     c.setPointerCapture(e.pointerId);
     spinPointerAngle=Math.hypot(q.x-jc.x,q.y-jc.y)>=JOY_R*0.38?Math.atan2(q.y-jc.y,q.x-jc.x):null;
     spinLastMoveAt=performance.now();spinArc=0;spinDuration=0;spinMode=false;spinTurnDirection=0;
@@ -242,7 +242,7 @@ c.addEventListener('pointermove',e=>{
 const end=e=>{
   if(stick&&e.pointerId===stick.id){
     finishSpin();
-    stick=null;spinFallTriggered=false;
+    stick=null;stickAxis=null;spinFallTriggered=false;
   }
   if(zoomPointers.delete(e.pointerId)&&zoomPointers.size<2)pinchDistance=0;
 };
@@ -323,6 +323,16 @@ function update(dt){
     const jc=joyCenter();
     ix=(stick.x-jc.x)/JOY_R;
     iy=(stick.y-jc.y)/JOY_R;
+    // Brief axis lock prevents tiny touchscreen drift from changing a clean horizontal drag.
+    const ax=Math.abs(ix),ay=Math.abs(iy);
+    if(stickAxis==='x'&&ay>ax*1.45)stickAxis=null;
+    else if(stickAxis==='y'&&ax>ay*1.45)stickAxis=null;
+    if(!stickAxis){
+      if(ax>ay*1.35)stickAxis='x';
+      else if(ay>ax*1.35)stickAxis='y';
+    }
+    if(stickAxis==='x')iy=0;
+    else if(stickAxis==='y')ix=0;
      // Snap near-horizontal drags to a clean horizontal direction; ignore finger drift.
      if(Math.abs(ix)>0.12&&Math.abs(ix)>Math.abs(iy)*1.2)iy=0;
   }
