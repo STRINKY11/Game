@@ -87,20 +87,31 @@ function getCam(){
   return{vw,vh,cx:clamp(hero.x,vw),cy:clamp(hero.y,vh)};
 }
 
-let screenTurn=90,screenRotation=0;
+let screenRotation=0,orientationRequested=false;
+async function requestLandscape(){
+  if(orientationRequested)return;
+  orientationRequested=true;
+  try{
+    if(!document.fullscreenElement&&document.documentElement.requestFullscreen)
+      await document.documentElement.requestFullscreen({navigationUI:'hide'});
+    if(screen.orientation?.lock)await screen.orientation.lock('landscape');
+  }catch(err){
+    // Some browsers do not allow orientation locking; the canvas fallback below still gives landscape gameplay.
+  }
+}
 function resize(){
   const d=window.devicePixelRatio||1,hint=document.getElementById('hint');
   const portraitViewport=innerHeight>innerWidth;
   const angle=Number(screen.orientation?.angle??window.orientation??0);
-  W=Math.max(innerWidth,innerHeight);H=Math.min(innerWidth,innerHeight);
-  if(portraitViewport)screenRotation=(angle===180)?-90:90;
-  else screenRotation=(angle===270||angle===-90)?180:0;
-  turned=screenRotation!==0;
-  c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);
+  W=portraitViewport?innerHeight:innerWidth;
+  H=portraitViewport?innerWidth:innerHeight;
+  // Use the browser's native landscape viewport whenever available. Only rotate the canvas as a fallback.
+  screenRotation=portraitViewport?((angle===180)?-90:90):0;
+  turned=portraitViewport;
+  c.width=Math.round(W*d);c.height=Math.round(H*d);g.setTransform(d,0,0,d,0,0);
   let placement='left:0;top:0;transform:none;';
   if(screenRotation===90)placement='left:'+innerWidth+'px;top:0;transform:rotate(90deg);';
   else if(screenRotation===-90)placement='left:0;top:'+innerHeight+'px;transform:rotate(-90deg);';
-  else if(screenRotation===180)placement='left:'+innerWidth+'px;top:'+innerHeight+'px;transform:rotate(180deg);';
   c.style.cssText='position:fixed;transform-origin:0 0;width:'+W+'px;height:'+H+'px;'+placement;
   const characterBtn=document.getElementById('characterBtn');
   characterBtn.style.top='50%';characterBtn.style.bottom='auto';characterBtn.style.right='12px';characterBtn.style.left='auto';
@@ -108,18 +119,18 @@ function resize(){
   hint.style.left='50%';hint.style.top='12px';hint.style.transform='translateX(-50%)';
   stick=null;zoomPointers.clear();pinchDistance=0;finishSpin();spinFallTriggered=false;
 }
-
 const pos=e=>{
   if(screenRotation===90)return{x:e.clientY,y:innerWidth-e.clientX};
   if(screenRotation===-90)return{x:innerHeight-e.clientY,y:e.clientX};
-  if(screenRotation===180)return{x:innerWidth-e.clientX,y:innerHeight-e.clientY};
   return{x:e.clientX,y:e.clientY};
 };
 addEventListener('resize',resize);
 screen.orientation?.addEventListener?.('change',resize);
+document.addEventListener('fullscreenchange',resize);
 resize();
 
 c.addEventListener('pointerdown',e=>{
+  requestLandscape();
   const q=pos(e);
   // jump button (above crouch)
   const jb=jumpBtn();
