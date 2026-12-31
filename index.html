@@ -64,7 +64,7 @@ const keys={};
 const dust=[];
 
 // fixed controls: joystick on bottom-left, crouch & run on bottom-right
-const joyCenter=()=>({x:100,y:H-100});
+const joyCenter=()=>({x:100,y:H-125});
 const crouchBtn=()=>({x:W-76,y:H-78,r:28});
 const jumpBtn=()=>({x:W-76,y:H-151,r:28});
 function triggerJump(){
@@ -1126,16 +1126,17 @@ function drawActionBtn(b,active,label,drawIcon,activeFill,activeBorder,activeTex
 }
 
 function drawStaminaBar(){
-  const x=18,y=18,w=Math.min(164,W*0.28),h=12;
+  // Small stamina meter at the bottom of grid column 2, row 3.
+  const w=Math.min(112,W*0.20),h=7,x=(W-w)/2,y=H-20;
   g.save();
-  g.fillStyle='#090d10cc';g.fillRect(x-5,y-5,w+10,h+10);
-  g.strokeStyle='#aeb9bd99';g.lineWidth=1;g.strokeRect(x-5,y-5,w+10,h+10);
+  g.fillStyle='#090d10cc';g.fillRect(x-4,y-4,w+8,h+8);
+  g.strokeStyle='#aeb9bd99';g.lineWidth=1;g.strokeRect(x-4,y-4,w+8,h+8);
   g.fillStyle='#252d31';g.fillRect(x,y,w,h);
   const ratio=stamina/100;
   g.fillStyle=ratio>0.5?'#d5b85f':ratio>0.25?'#d18b43':'#bd5555';
   g.fillRect(x,y,w*ratio,h);
-  g.fillStyle='#f0e9d8';g.font='600 9px monospace';g.textAlign='left';g.textBaseline='bottom';
-  g.fillText('STAMINA',x,y-7);
+  g.fillStyle='#f0e9d8';g.font='600 7px monospace';g.textAlign='left';g.textBaseline='bottom';
+  g.fillText('STAMINA',x,y-5);
   g.restore();
 }
 function drawControls(){
