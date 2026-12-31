@@ -1292,25 +1292,28 @@ document.getElementById('characterBtn').addEventListener('click',openCharacterIn
 document.getElementById('inspectClose').addEventListener('click',closeCharacterInspect);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&inspectOpen)closeCharacterInspect()});
 addEventListener('resize',()=>{if(inspectOpen)resizeInspectCanvas()});
-let inspectLastY=0;
+const inspectPoint=e=>{
+  // Convert physical screen coordinates back into the game's sideways canvas space.
+  if(screenRotation===90)return{x:e.clientY,y:innerWidth-e.clientX};
+  if(screenRotation===-90)return{x:innerHeight-e.clientY,y:e.clientX};
+  return{x:e.clientX,y:e.clientY};
+};
+let inspectLastLogicalX=0;
 inspectCanvas.addEventListener('pointerdown',e=>{
-  // Only begin a rotation when the user touches the character, not empty space.
-  const rect=inspectCanvas.getBoundingClientRect();
-  const x=e.clientX-rect.left,y=e.clientY-rect.top;
-  const hitW=rect.width*0.34,hitH=rect.height*0.68;
-  if(Math.abs(x-rect.width/2)>hitW/2||Math.abs(y-rect.height/2)>hitH/2)return;
+  const p=inspectPoint(e);
+  // The hit area follows the character in logical (pre-rotation) canvas space.
+  const hitW=W*0.65,hitH=H*0.95;
+  if(Math.abs(p.x-W/2)>hitW/2||Math.abs(p.y-H/2)>hitH/2)return;
   inspectPointer=e.pointerId;
-  inspectLastX=e.clientX;inspectLastY=e.clientY;
+  inspectLastLogicalX=p.x;
   inspectCanvas.setPointerCapture(e.pointerId);
 });
 inspectCanvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==inspectPointer)return;
-  // Accept either swipe direction, including when the overlay is rotated.
-  const dx=e.clientX-inspectLastX,dy=e.clientY-inspectLastY;
-  const delta=Math.abs(dx)>Math.abs(dy)?dx:dy;
-  // High sensitivity: a 100px swipe makes several full turns.
+  const p=inspectPoint(e);
+  const delta=p.x-inspectLastLogicalX;
   inspectYaw-=delta*0.12;
-  inspectLastX=e.clientX;inspectLastY=e.clientY;
+  inspectLastLogicalX=p.x;
 });
 const endInspectDrag=e=>{if(e.pointerId===inspectPointer)inspectPointer=null};
 inspectCanvas.addEventListener('pointerup',endInspectDrag);
@@ -1319,7 +1322,9 @@ function drawCharacterInspect(){
   if(!inspectOpen)return;
   const w=W,h=H;
   inspectCtx.clearRect(0,0,w,h);
-  const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52*0.75;
+  const floor=h*0.80;
+  // Keep the enlarged (3x target) model fully inside the inspection window.
+  const scale=Math.min(Math.min(w/210,h/270)*1.52*0.75,(h*0.92)/(RIG_H*2.45));
   // Smaller floor marker beneath the character.
   inspectCtx.save();
   inspectCtx.strokeStyle='#77818a33';inspectCtx.lineWidth=1;
