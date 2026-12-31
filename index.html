@@ -323,6 +323,8 @@ function update(dt){
     const jc=joyCenter();
     ix=(stick.x-jc.x)/JOY_R;
     iy=(stick.y-jc.y)/JOY_R;
+     // Snap near-horizontal drags to a clean horizontal direction; ignore finger drift.
+     if(Math.abs(ix)>0.12&&Math.abs(ix)>Math.abs(iy)*1.2)iy=0;
   }
   if(brakeTime>0)brakeTime-=dt;
   const wasRunning=running,far=Math.hypot(ix,iy);
