@@ -10,12 +10,25 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:syste
 canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
 #characterBtn{position:fixed;top:50%;right:12px;z-index:5;min-width:48px;min-height:44px;padding:0 13px;border:1px solid #8c8ca8aa;border-radius:4px;background:#15151ddd;color:#ddd1c0;font:600 11px monospace;letter-spacing:.5px;cursor:pointer;touch-action:manipulation;transform:translateY(-50%) rotate(90deg);transform-origin:center}#characterBtn:focus-visible{outline:2px solid #ddd1c0;outline-offset:3px}#characterBtn:active{background:#292a30}
 #hint{position:fixed;top:12px;left:50%;transform:translateX(-50%);color:#fff;background:#0007;padding:8px 14px;border-radius:20px;font-size:14px;white-space:nowrap;pointer-events:none}
+
+#inspectScreen{position:fixed;inset:0;z-index:20;display:none;background:radial-gradient(ellipse at 50% 42%,#293038 0%,#111519 58%,#080a0c 100%);color:#ddd1c0;font-family:monospace;touch-action:none}
+#inspectScreen.open{display:block}
+#inspectCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;image-rendering:pixelated}
+#inspectTitle{position:absolute;top:calc(14px + env(safe-area-inset-top));left:18px;font-size:12px;letter-spacing:2px;color:#d8cbb7;pointer-events:none}
+#inspectHelp{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:11px;letter-spacing:.6px;color:#a9a39b;white-space:nowrap;pointer-events:none}
+#inspectClose{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;z-index:2;width:42px;height:42px;border:1px solid #8c8ca888;border-radius:3px;background:#15191ddd;color:#eee;font:20px monospace;touch-action:manipulation}
 </style>
 </head>
 <body>
 <canvas id="c" aria-label="Game world"></canvas>
 <button id="characterBtn" type="button" aria-label="Character">CHARACTER</button>
 <div id="hint">Drag outside the circle to sprint</div>
+<div id="inspectScreen" aria-label="Rotatable character preview">
+  <div id="inspectTitle">CHARACTER // INSPECT</div>
+  <button id="inspectClose" type="button" aria-label="Close character screen">×</button>
+  <canvas id="inspectCanvas"></canvas>
+  <div id="inspectHelp">DRAG LEFT / RIGHT TO ROTATE</div>
+</div>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16;
 let zoom=0.55;
@@ -130,6 +143,7 @@ document.addEventListener('fullscreenchange',resize);
 resize();
 
 c.addEventListener('pointerdown',e=>{
+  if(inspectOpen)return;
   requestLandscape();
   const q=pos(e);
   // jump button (above crouch)
@@ -1236,6 +1250,57 @@ function drawWorld(cx,cy,VW,VH,t){
   g.strokeStyle='#090e12';g.lineWidth=18;g.strokeRect(0,0,SIZE,SIZE);
   g.strokeStyle='#6d2930';g.lineWidth=3;g.strokeRect(8,8,SIZE-16,SIZE-16);
 }
+let inspectOpen=false,inspectYaw=0,inspectPointer=null,inspectLastX=0;
+const inspectScreen=document.getElementById('inspectScreen');
+const inspectCanvas=document.getElementById('inspectCanvas');
+const inspectCtx=inspectCanvas.getContext('2d');
+function openCharacterInspect(){
+  inspectOpen=true;inspectYaw=0;inspectScreen.classList.add('open');
+  document.getElementById('hint').style.display='none';
+  resizeInspectCanvas();
+}
+function closeCharacterInspect(){
+  inspectOpen=false;inspectPointer=null;inspectScreen.classList.remove('open');
+}
+function resizeInspectCanvas(){
+  const d=window.devicePixelRatio||1;
+  inspectCanvas.width=Math.round(innerWidth*d);
+  inspectCanvas.height=Math.round(innerHeight*d);
+  inspectCtx.setTransform(d,0,0,d,0,0);
+}
+document.getElementById('characterBtn').addEventListener('click',openCharacterInspect);
+document.getElementById('inspectClose').addEventListener('click',closeCharacterInspect);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&inspectOpen)closeCharacterInspect()});
+addEventListener('resize',()=>{if(inspectOpen)resizeInspectCanvas()});
+inspectCanvas.addEventListener('pointerdown',e=>{
+  inspectPointer=e.pointerId;inspectLastX=e.clientX;
+  inspectCanvas.setPointerCapture(e.pointerId);
+});
+inspectCanvas.addEventListener('pointermove',e=>{
+  if(e.pointerId!==inspectPointer)return;
+  inspectYaw+=(e.clientX-inspectLastX)*0.012;
+  inspectLastX=e.clientX;
+});
+const endInspectDrag=e=>{if(e.pointerId===inspectPointer)inspectPointer=null};
+inspectCanvas.addEventListener('pointerup',endInspectDrag);
+inspectCanvas.addEventListener('pointercancel',endInspectDrag);
+function drawCharacterInspect(){
+  if(!inspectOpen)return;
+  const w=innerWidth,h=innerHeight;
+  inspectCtx.clearRect(0,0,w,h);
+  const floor=h*0.78,scale=Math.min(w/210,h/270)*1.52;
+  // restrained floor marker and studio lighting
+  inspectCtx.save();
+  inspectCtx.strokeStyle='#77818a33';inspectCtx.lineWidth=1;
+  inspectCtx.beginPath();inspectCtx.ellipse(w/2,floor,Math.min(w*0.24,115),12,0,0,Math.PI*2);inspectCtx.stroke();
+  inspectCtx.restore();
+  const pose=rigPose('idle',0,0,performance.now()/1000);
+  pose.face='calm';
+  rigRender(rigParts(pose,0,false),inspectYaw,0.3);
+  inspectCtx.imageSmoothingEnabled=false;
+  const dw=RIG_W*2.45*scale,dh=RIG_H*2.45*scale;
+  inspectCtx.drawImage(rigCanvas,w/2-dw/2,floor-dh+8,dw,dh);
+}
 function draw(){
   const {cx,cy}=getCam();
   g.fillStyle='#111316';
@@ -1245,6 +1310,7 @@ function draw(){
   drawHero();
   g.restore();
   drawControls();
+  drawCharacterInspect();
 }
 
 function loop(t){
