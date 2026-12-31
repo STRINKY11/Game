@@ -50,7 +50,7 @@ let jogging=false,momentum=0,runTime=0,crouching=false,running=false,brakeTime=0
 let stamina=100,staminaRegenDelay=0,staminaExhausted=false;
 let crouch=0,runBlend=0,moveBlend=0;
 let jumpZ=0,jumpV=0,jumpBoost=0,jumpLocked=false;
-let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false;
+let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false,spinTurnDirection=0;
 let spinFallTriggered=false,spinSlowTime=0,knockdownTime=0,fallPoseTime=0;
 const SPIN_CONFIRM_ARC=Math.PI*2,FALL_DOWN_TIME=0.42,FALL_HOLD_TIME=2,FALL_RECOVERY_TIME=0.35;
 const SPIN_BUBBLE_TEXTS=['Imma ballerina....','Who needs booze, awgh','whatever kills me..','imma get killed like this','wheeee'];
@@ -95,7 +95,7 @@ function finishSpin(){
     if(spinDuration>=6)startSpinFall();
     else if(spinDuration>=3)spinSlowTime=1.75;
   }
-  spinMode=false;spinPointerAngle=null;spinLastMoveAt=0;spinArc=0;spinDuration=0;
+  spinMode=false;spinPointerAngle=null;spinLastMoveAt=0;spinArc=0;spinDuration=0;spinTurnDirection=0;
 }
 
 // shared camera math
@@ -190,7 +190,7 @@ c.addEventListener('pointerdown',e=>{
     stick={id:e.pointerId,x:q.x,y:q.y};
     c.setPointerCapture(e.pointerId);
     spinPointerAngle=Math.hypot(q.x-jc.x,q.y-jc.y)>=JOY_R*0.38?Math.atan2(q.y-jc.y,q.x-jc.x):null;
-    spinLastMoveAt=performance.now();spinArc=0;spinDuration=0;spinMode=false;
+    spinLastMoveAt=performance.now();spinArc=0;spinDuration=0;spinMode=false;spinTurnDirection=0;
     spinFallTriggered=false;
     document.getElementById('hint').style.display='none';
   }
@@ -213,12 +213,15 @@ c.addEventListener('pointermove',e=>{
     if(!spinFallTriggered&&radius>=JOY_R*0.38){
       if(spinLastMoveAt&&now-spinLastMoveAt>300){
         if(spinMode)finishSpin();
-        else{spinArc=0;spinDuration=0;spinPointerAngle=null}
+        else{spinArc=0;spinDuration=0;spinTurnDirection=0;spinPointerAngle=null}
       }
       if(spinPointerAngle!==null){
         const delta=Math.atan2(Math.sin(angle-spinPointerAngle),Math.cos(angle-spinPointerAngle));
         const elapsed=(now-spinLastMoveAt)/1000;
-        if(elapsed>0&&elapsed<=0.3&&Math.abs(delta)>0.025&&Math.abs(delta)<1.3){
+        if(elapsed>0&&elapsed<=0.3&&Math.abs(delta)>0.08&&Math.abs(delta)<1.3){
+          const turnDir=Math.sign(delta);
+          if(spinTurnDirection&&turnDir!==spinTurnDirection){spinArc=0;spinDuration=0;}
+          spinTurnDirection=turnDir;
           spinArc+=Math.abs(delta);
           spinDuration+=Math.min(elapsed,0.08);
           if(!spinMode&&spinArc>=SPIN_CONFIRM_ARC){
@@ -391,7 +394,7 @@ function update(dt){
   if(hero.y===R||hero.y===SIZE-R)hero.vy=0;
 
   if(moving){
-    hero.dir=Math.abs(ix)>Math.abs(iy)?(ix>0?'right':'left'):(iy>0?'down':'up');
+    hero.dir=Math.abs(ix)>Math.abs(iy)*1.2?(ix>0?'right':'left'):(iy>0?'down':'up');
   }
 
   // spring-damped inertia lean & side sway
