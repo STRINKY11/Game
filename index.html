@@ -32,7 +32,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-
 </div>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),SIZE=2400,R=16;
-let zoom=0.55;
+let zoom=0.55,initialCameraZoomPending=true;
 const MIN_ZOOM=0.3,MAX_ZOOM=1.0;
 const SAVE_KEY='black-shore-rpg-v1';
 
@@ -117,6 +117,7 @@ function resize(){
   const angle=Number(screen.orientation?.angle??window.orientation??0);
   W=portraitViewport?innerHeight:innerWidth;
   H=portraitViewport?innerWidth:innerHeight;
+  if(initialCameraZoomPending){zoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,H/900));initialCameraZoomPending=false;}
   // Use the browser's native landscape viewport whenever available. Only rotate the canvas as a fallback.
   screenRotation=portraitViewport?((angle===180)?-90:90):0;
   turned=portraitViewport;
