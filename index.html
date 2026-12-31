@@ -1305,12 +1305,11 @@ inspectCanvas.addEventListener('pointerdown',e=>{
 });
 inspectCanvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==inspectPointer)return;
-  // The inspection canvas is rotated sideways on a portrait phone, so a
-  // horizontal drag in the game view is a vertical finger movement on-screen.
-  const delta=screenRotation===90||screenRotation===-90
-    ? e.clientY-inspectLastY
-    : e.clientX-inspectLastX;
-  inspectYaw+=delta*0.035;
+  // Accept either swipe direction, including when the overlay is rotated.
+  const dx=e.clientX-inspectLastX,dy=e.clientY-inspectLastY;
+  const delta=Math.abs(dx)>Math.abs(dy)?dx:dy;
+  // High sensitivity: a 100px swipe makes several full turns.
+  inspectYaw+=delta*0.12;
   inspectLastX=e.clientX;inspectLastY=e.clientY;
 });
 const endInspectDrag=e=>{if(e.pointerId===inspectPointer)inspectPointer=null};
