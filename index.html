@@ -1198,6 +1198,34 @@ function drawControls(){
   g.fillStyle=stick?'#ffffffaa':'#ffffff55';
   g.strokeStyle='#ffffff44';g.lineWidth=1.2;
   g.beginPath();g.arc(kx,ky,KNOB_R,0,7);g.fill();g.stroke();
+
+  // Temporary live joystick diagnostics: touch boundary, movement thresholds and current input.
+  g.save();
+  g.setLineDash([3,4]);
+  g.strokeStyle='#ffffff55';g.lineWidth=1;
+  g.beginPath();g.arc(jc.x,jc.y,JOY_R+32,0,Math.PI*2);g.stroke();
+  g.strokeStyle='#eab308aa';
+  g.beginPath();g.arc(jc.x,jc.y,JOY_R*JOG_AT,0,Math.PI*2);g.stroke();
+  g.strokeStyle='#ef7777cc';
+  g.beginPath();g.arc(jc.x,jc.y,JOY_R*SPRINT_AT,0,Math.PI*2);g.stroke();
+  g.setLineDash([]);
+  const dx=stick?stick.x-jc.x:0,dy=stick?stick.y-jc.y:0;
+  let debugX=dx/JOY_R,debugY=dy/JOY_R;
+  if(Math.abs(debugX)>0.12&&Math.abs(debugX)>Math.abs(debugY)*1.2)debugY=0;
+  const distance=Math.hypot(debugX,debugY);
+  const state=!stick?'IDLE':downed?'DOWNED':spinSlowTime>0?'SPIN SLOW':slideTime>0?'SLIDING':crouching?'CROUCH':sprintBlock?'SPRINT BLOCK':distance>SPRINT_AT?(running?'SPRINT':'SPRINT READY') : distance>JOG_AT?'JOG':distance>1?'WALK':'CENTER';
+  const bx=12,by=Math.max(12,H-248),bw=190,bh=77;
+  g.fillStyle='#080b10e8';g.strokeStyle='#ffffff66';g.lineWidth=1;
+  g.beginPath();g.roundRect(bx,by,bw,bh,6);g.fill();g.stroke();
+  g.textAlign='left';g.textBaseline='top';g.font='10px monospace';
+  g.fillStyle='#f8fafc';g.fillText('JOYSTICK DEBUG',bx+7,by+6);
+  g.fillStyle='#cbd5e1';
+  g.fillText('X '+debugX.toFixed(2)+'  Y '+debugY.toFixed(2),bx+7,by+21);
+  g.fillText('DIST '+(distance*JOY_R).toFixed(0)+'px / '+(distance*100).toFixed(0)+'%',bx+7,by+35);
+  g.fillStyle=state.includes('SPRINT')?'#fca5a5':state==='JOG'?'#fde047':state==='IDLE'?'#94a3b8':'#86efac';
+  g.fillText('STATE: '+state,bx+7,by+51);
+  g.fillStyle='#cbd5e1';g.fillText('MOM '+(momentum/MOMENTUM_TIME*100).toFixed(0)+'%',bx+7,by+64);
+  g.restore();
   g.restore();
 }
 
