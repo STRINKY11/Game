@@ -58,4 +58,14 @@ Write the current task here before starting work. Include the goal, constraints,
   - No login/server/Supabase is required for v1. Public players cannot publish edits because the editor only exports a local file and the game has no public write endpoint. The local editor file itself must remain outside the public game deployment.
 - Preserve existing gameplay, camera, joystick, orientation, and character code. Integrate map rendering into the existing world draw pass only.
 - Keep the map format plain and documented so a future Supabase migration can preserve drawings and placements.
-- Status: approved and ready to build; not yet implemented.
+- Initial implementation committed:
+  - `index.html` now loads `./map.json` and renders the exported strokes in the existing world draw pass, before the player. It does not alter movement, camera, controls, or character rendering.
+  - `map.json` exists as an empty v1 map with a 2400×2400 world.
+  - A standalone local editor file was generated for the owner: `Code1_Object_Editor.html`. It is not committed to the public game repository. It supports freehand drawing, brush color/size, undo/clear, named reusable objects, placement and dragging, rotation, scale, deletion, local draft persistence, import, map export, and full editor backup export.
+  - Map format: `{version:1, world:{width:2400,height:2400}, objects:[{id,objectId,name,strokes,x,y,rotation,scale}]}`; strokes contain color, size, and 400×400 canvas point pairs.
+  - Owner publishes by exporting `map.json` from the local editor and uploading it to the repository root.
+- Commits:
+  - Game map renderer: `681b45370c4c154b860f2920a85c55901bf8e329`.
+  - Empty published map: `037fc606af5383b80defc9a22b0f2292b2f607a4`.
+- Tests: editor JavaScript passed `node --check`. No real-device/browser gameplay test has been performed yet.
+- Status: first build committed; needs owner-side phone testing and any UI/interaction fixes.
