@@ -184,9 +184,11 @@ c.addEventListener('pointerdown',e=>{
     }
     return;
   }
-  // fixed joystick activation zone (left side)
+  // Expanded joystick touch zone: extra room below the visible stick for downward sprint drags.
   const jc=joyCenter();
-  if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+32){
+  const joyTouchLeft=jc.x-(JOY_R+32),joyTouchRight=jc.x+(JOY_R+32);
+  const joyTouchTop=jc.y-(JOY_R+32),joyTouchBottom=H-4;
+  if(!stick&&q.x>=joyTouchLeft&&q.x<=joyTouchRight&&q.y>=joyTouchTop&&q.y<=joyTouchBottom){
     stick={id:e.pointerId,x:q.x,y:q.y};
     c.setPointerCapture(e.pointerId);
     spinPointerAngle=Math.hypot(q.x-jc.x,q.y-jc.y)>=JOY_R*0.38?Math.atan2(q.y-jc.y,q.x-jc.x):null;
