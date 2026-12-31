@@ -1312,7 +1312,7 @@ inspectCanvas.addEventListener('pointermove',e=>{
   if(e.pointerId!==inspectPointer)return;
   const p=inspectPoint(e);
   const delta=p.x-inspectLastLogicalX;
-  inspectYaw-=delta*0.06;
+  inspectYaw-=delta*0.03;
   inspectLastLogicalX=p.x;
 });
 const endInspectDrag=e=>{if(e.pointerId===inspectPointer)inspectPointer=null};
@@ -1336,7 +1336,7 @@ function drawCharacterInspect(){
   inspectCtx.imageSmoothingEnabled=false;
   const dw=RIG_W*2.45*scale,dh=RIG_H*2.45*scale;
   // Nudge the model slightly down and toward the viewer's left.
-  inspectCtx.drawImage(rigCanvas,w/2-dw/2-w*0.025,floor-dh+8+h*0.15,dw,dh);
+  inspectCtx.drawImage(rigCanvas,w/2-dw/2-w*0.025,floor-dh+8+h*0.19,dw,dh);
 }
 function draw(){
   const {cx,cy}=getCam();
