@@ -37,7 +37,7 @@ const MIN_ZOOM=0.3,MAX_ZOOM=1.0;
 const SAVE_KEY='black-shore-rpg-v1';
 
 // stick zones, in joystick radii: walk inside the circle, jog in the hidden ring, sprint beyond it
-const JOY_R=58,KNOB_R=25,JOG_AT=1.08,SPRINT_AT=1.5,MOMENTUM_TIME=0.55;
+const JOY_R=54,KNOB_R=23,JOG_AT=1.08,SPRINT_AT=1.4,MOMENTUM_TIME=0.55;
 const JOG_SPEED=115,JOG_ANIM=11.8;
 const WALK_SPEED=75,CROUCH_SPEED=36,RUN_SPEED=157.5;
 const WALK_ANIM=11.5,CROUCH_ANIM=5.2,RUN_ANIM=13;
@@ -184,11 +184,9 @@ c.addEventListener('pointerdown',e=>{
     }
     return;
   }
-  // Expanded joystick touch zone: extra room below the visible stick for downward sprint drags.
+  // fixed joystick activation zone (left side)
   const jc=joyCenter();
-  const joyTouchLeft=jc.x-(JOY_R+32),joyTouchRight=jc.x+(JOY_R+32);
-  const joyTouchTop=jc.y-(JOY_R+32),joyTouchBottom=H-4;
-  if(!stick&&q.x>=joyTouchLeft&&q.x<=joyTouchRight&&q.y>=joyTouchTop&&q.y<=joyTouchBottom){
+  if(!stick&&Math.hypot(q.x-jc.x,q.y-jc.y)<=JOY_R+32){
     stick={id:e.pointerId,x:q.x,y:q.y};
     c.setPointerCapture(e.pointerId);
     spinPointerAngle=Math.hypot(q.x-jc.x,q.y-jc.y)>=JOY_R*0.38?Math.atan2(q.y-jc.y,q.x-jc.x):null;
