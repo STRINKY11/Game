@@ -127,8 +127,14 @@ function resize(){
   else if(screenRotation===-90)placement='left:0;top:'+innerHeight+'px;transform:rotate(-90deg);';
   c.style.cssText='position:fixed;transform-origin:0 0;width:'+W+'px;height:'+H+'px;'+placement;
   const characterBtn=document.getElementById('characterBtn');
-  characterBtn.style.top='50%';characterBtn.style.bottom='auto';characterBtn.style.right='12px';characterBtn.style.left='auto';
-  characterBtn.style.transform='translateY(-50%) rotate(90deg)';
+  characterBtn.style.bottom='auto';
+  if(screenRotation===0){
+    characterBtn.style.top='12px';characterBtn.style.left='50%';characterBtn.style.right='auto';
+    characterBtn.style.transform='translateX(-50%)';
+  }else{
+    characterBtn.style.top='50%';characterBtn.style.right='12px';characterBtn.style.left='auto';
+    characterBtn.style.transform='translateY(-50%) rotate(90deg)';
+  }
   hint.style.left='50%';hint.style.top='12px';hint.style.transform='translateX(-50%)';
   stick=null;zoomPointers.clear();pinchDistance=0;finishSpin();spinFallTriggered=false;
 }
