@@ -1,34 +1,22 @@
-# Code 1 — GitHub Actions Agent Setup
+# Code 1 — Zero-Budget AI Team Setup
 
-The workflow `.github/workflows/ai-team-dispatch.yml` is a manually triggered, review-first agent runner.
+## Current operating model
+This project uses a manual, free-tier-friendly workflow. There is no automated model/API runner in this repository.
 
-## What it does
-- Lets an authorized repository user choose Codex or Claude and enter a task.
-- Runs the selected provider on a temporary GitHub-hosted runner.
-- Gives the agent a read-only GitHub token and a workspace in which it can propose file edits.
-- Exports the patch as an artifact.
-- A separate job, without provider credentials, applies the patch and opens a pull request.
-- Never merges or deploys automatically.
+- Use ChatGPT and Claude through their free app/web experiences, subject to each service's free usage limits.
+- Use GitHub Free for source control, issues, branches, handoffs, and pull requests.
+- Copy a scoped work order from `WORK_ORDER_TEMPLATE.md` into the AI app you are using.
+- Ask the AI to inspect the latest repository files before proposing edits.
+- Bring the complete proposed files or patch back to the repository on a feature branch.
+- Use a pull request for review. The owner decides whether to merge.
 
-## Required repository secrets
-Add only the credential for the provider you intend to run:
-- `OPENAI_API_KEY` — OpenAI API key for Codex.
-- `ANTHROPIC_API_KEY` — Anthropic API key for Claude.
+## Important cost notes
+- Do not add OpenAI or Anthropic API keys.
+- Do not add paid services, subscriptions, or paid hosting.
+- Free app usage limits and GitHub plan limits can change; this setup does not guarantee unlimited usage or zero incidental costs.
+- GitHub Actions is not used to run AI models in this zero-budget setup.
 
-GitHub path: repository **Settings → Secrets and variables → Actions → New repository secret**.
+## Honest capability limits
+The specialist role files are instructions, not independent running agents. ChatGPT and Claude do not automatically message each other. The owner or Project Manager manually passes work orders, results, and handoffs between them.
 
-Never paste API keys into issues, chat, workflow files, commits, or the AI task field. Do not use a personal access token as an AI provider key.
-
-## First run
-1. Merge the AI Team foundation pull request into `main` after reviewing it. The workflow will not appear in Actions until the workflow file is on the default branch.
-2. Add the relevant provider secret.
-3. Open the repository **Actions** tab.
-4. Select **Code 1 AI Team Dispatch**, choose a provider, enter a small, low-risk task, and run the workflow.
-5. Review the generated pull request and test it before merging.
-
-## Important limits
-- GitHub Actions minutes and model/API usage may incur costs depending on account and provider plan.
-- This is a one-agent-per-dispatch runner, not yet a persistent multi-agent manager. The role prompts and GitHub PRs are the coordination layer; task delegation and agent-to-agent messaging are future work.
-- Claude Code Action and Codex Action versions are pinned to their documented major tags, not immutable commit SHAs. Review upstream action changes and consider pinning full SHAs before production use.
-- The workflow uses a read-only token for the model job; only the separate PR job receives repository write permissions.
-- Treat generated patches as untrusted until reviewed. Never merge automatically.
+Never paste passwords, API keys, access tokens, or private personal data into prompts or commits.
