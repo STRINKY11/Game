@@ -7,7 +7,7 @@
 **Team foundation branch:** `ai-team/level-2-foundation`
 
 ## Mission
-Build Code 1 through a coordinated team of specialist AI roles. Agents may independently research, plan, implement within their assigned scope, run available checks, and review work. The owner retains control over major design decisions and releases.
+Build Code 1 through a coordinated team of specialist AI roles. **Current mode is manual and zero-budget:** role files are instructions used in ChatGPT/Claude free app experiences, and the owner manually passes work orders, files, and results between them. They are not independent background processes and do not automatically communicate. The owner retains control over major design decisions and releases.
 
 ## Team
 | Role | Responsibility | Default ownership |
@@ -22,13 +22,15 @@ Build Code 1 through a coordinated team of specialist AI roles. Agents may indep
 | Security & Release Engineer | Dependency review, permissions, secrets, deployment/release checks | CI, security and release configuration |
 
 ## Autonomy boundaries
-### Agents may do without asking
-- Inspect repository files, history, issues, and existing handoff notes.
-- Draft plans and create isolated branches for assigned work.
-- Edit files within their assigned scope.
-- Run safe local tests and report exact results.
-- Ask another role for a review through a work order or pull request.
-- Fix defects within the approved task scope.
+### Within an approved task, the AI role may propose
+- Inspections of repository files, history, issues, and existing handoff notes.
+- Scoped plans and isolated feature branches.
+- Edits limited to the assigned files and scope.
+- Safe tests, with exact results and limitations reported.
+- Requests for another role to review through a work order or pull request.
+- In-scope defect fixes.
+
+In the current workflow, these are actions the AI can help the owner carry out; they are not evidence of autonomous background execution or independent repository permissions.
 
 ### Owner approval required
 - Merging or publishing to `main`, deploying a release, or changing production data.
@@ -68,6 +70,6 @@ Build Code 1 through a coordinated team of specialist AI roles. Agents may indep
 - Pull request is ready for owner review; no automatic merge to `main`.
 
 ## Current implementation status
-This charter and role definitions are the **coordination framework**, not proof that eight independent AI processes are already running. To make agents execute autonomously, connect an agent runtime/model provider and give it scoped repository permissions. The framework is designed to support that integration without granting broad write/deploy authority by default.
+This charter and role definitions are a **manual coordination framework**, not proof that eight independent AI processes are running. The current setup uses free app experiences and manual handoffs; there is no model API runner, autonomous agent runtime, or automated model execution in GitHub Actions. Any future runtime, provider credentials, automation, or paid service requires the owner's explicit approval before setup.
 
 See `.ai-team/README.md` for operating instructions and `.ai-team/agents/` for role prompts.
