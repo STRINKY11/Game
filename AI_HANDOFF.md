@@ -95,3 +95,25 @@ The owner's first multiplayer target is **two players maximum**, not a large MMO
 - Do not assume PvP, competitive modes, guilds, trading, public lobbies, or support for more than two players are part of this initial scope. These remain future possibilities only if the owner later asks for them.
 - Keep the single-player experience as the baseline. Multiplayer should be an additive co-op layer, not a redesign of the game.
 - No multiplayer implementation is authorized by this clarification alone; this records the intended scope for future planning.
+
+### 2027-01-01 — Grok takes over development (Black Shore RPG)
+
+- Assistant: Grok (xAI)
+- Owner confirmed this assistant is now the active game developer. Owner is designer/decision-maker; assistant handles programming.
+- Owner's preferred game name: **Black Shore RPG** (repository / handoff still historically titled "Code 1").
+- Latest known live commit on `main` when this note was written: `33cc4d1f947d1529df20e68dcd128a7b4a2d934d` ("Double stamina, strengthen moving fog, simplify crouch icon").
+- Workflow required by owner:
+  - One meaningful change at a time.
+  - Always deliver a **complete playable HTML file** for phone testing (do not give scattered snippets).
+  - Keep experimental versions separate from the live GitHub Pages build; never overwrite live without explicit owner approval.
+  - Optimize for Android mobile (Redmi K80); preserve portrait-device / sideways-playable layout.
+  - Preserve existing character art, animations, and working features unless owner requests a change.
+- Current experimental work (NOT yet in the repository — local test HTML only):
+  - Tree root collision: increased solid radius to match the wide root mound in the tree art (`KINDS.tree.r` → 54), larger player collision radius, movement/dodge sub-steps to reduce tunneling, dodge-into-solid stops as a headbutt.
+  - Owner reported still being able to walk through trees after the first attempt; a stronger root radius + sub-stepping version was provided for retest. Awaiting owner confirmation before any GitHub commit.
+- Active priority from owner: physics / collision foundation (obstacles, solid roots, no tunneling, dodge blocked by solids).
+- Do not implement multiplayer, backend, or major new systems without owner approval. Two-player co-op remains a future scope note only.
+- Tests: not yet verified on a real phone by this assistant. Owner is the tester.
+
+## New task / message
+- In progress (owner testing): tree root hitboxes + dodge headbutt stop. Wait for owner feedback before further collision tuning or merging to `main`.
