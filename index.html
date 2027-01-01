@@ -1728,7 +1728,7 @@ function drawAtmosphere(cx,cy){
 
 // ---- dodge: a scared, untrained kid's sideways dive, hard landing, roll and scramble up ----
 const DODGE_TIME=1.5,FLINCH=0.12,LAND=0.44,ROLL=0.56,UP=1.04; // when each part of the move starts, in seconds
-let dodgeT=0,dodgeX=1,dodgeY=0,dodgeYaw=Math.PI/2,dodgeSide=-1,dodgeLanded=false,dodgeFlip=1;
+let dodgeBlocked=false,dodgeT=0,dodgeX=1,dodgeY=0,dodgeYaw=Math.PI/2,dodgeSide=-1,dodgeLanded=false,dodgeFlip=1;
 const ease=m=>{m=Math.max(0,Math.min(1,m));return m*m*(3-2*m)};
 const dodgeBtn=()=>({x:W-150,y:H-78,r:32});
 function dodge(){
@@ -1748,14 +1748,14 @@ function dodge(){
   let across=Math.sign(dodgeX);
   if(Math.abs(dodgeX)<0.35){dodgeFlip=-dodgeFlip;across=dodgeFlip} // straight up or down: either side
   dodgeSide=across*-Math.sin(dodgeYaw);
-  dodgeT=0.001;dodgeLanded=false;crouching=false;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
+  dodgeT=0.001;dodgeBlocked=false;dodgeLanded=false;crouching=false;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
 }
 addEventListener('keydown',e=>{if(!e.repeat&&e.key==='k')dodge()});
 function updateDodge(dt){
   if(dodgeT<=0||inspectOpen)return;
   const before=dodgeT;dodgeT+=dt;
   // fast through the air, slower while rolling, still while getting up
-  const speed=before<FLINCH?0:before<LAND?330:before<ROLL?150:before<UP?150*(1-(before-ROLL)/(UP-ROLL)*0.7):0;
+  const speed=dodgeBlocked?0:before<FLINCH?0:before<LAND?330:before<ROLL?150:before<UP?150*(1-(before-ROLL)/(UP-ROLL)*0.7):0;
   if(speed>0){
     const dx=dodgeX*speed*dt,dy=dodgeY*speed*dt;
     const bx=hero.x,by=hero.y;
@@ -1763,7 +1763,7 @@ function updateDodge(dt){
     const travelled=(hero.x-bx)*dodgeX+(hero.y-by)*dodgeY;
     if(travelled<Math.hypot(dx,dy)*0.55){
       // A dive into a solid obstacle becomes a sharp headbutt instead of clipping through it.
-      impact=1;dodgeT=Math.min(dodgeT,LAND);
+      impact=1;dodgeBlocked=true;dodgeT=LAND;dodgeLanded=true;
       hero.vx=hero.vy=0;
       for(let i=0;i<7;i++)spawnDust(hero.x+(Math.random()-0.5)*28,hero.y+13,(Math.random()-0.5)*65,-Math.random()*28,3+Math.random()*3,0.65);
     }
@@ -1773,7 +1773,7 @@ function updateDodge(dt){
     for(let i=0;i<14;i++)spawnDust(hero.x+(Math.random()-0.5)*50,hero.y+14,(Math.random()-0.5)*90,-Math.random()*35,3+Math.random()*3,0.7);
   }
   if(before<ROLL+0.22&&dodgeT>=ROLL+0.22)spawnDust(hero.x,hero.y+16,-dodgeX*40,-20,5,0.6);
-  if(dodgeT>=DODGE_TIME)dodgeT=0;
+  if(dodgeT>=DODGE_TIME){dodgeT=0;dodgeBlocked=false;}
 }
 // body pose for this instant, plus how far he is tipped over (tilt), rolled (spin) and lifted
 function dodgeFrame(){
