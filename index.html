@@ -47,7 +47,7 @@ let stick=null,step=0,last=0,W=0,H=0;
 const zoomPointers=new Map();
 let pinchDistance=0;
 let jogging=false,momentum=0,runTime=0,crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
-let stamina=100,staminaRegenDelay=0,staminaExhausted=false;
+let stamina=200,staminaRegenDelay=0,staminaExhausted=false;
 let crouch=0,runBlend=0,moveBlend=0;
 let jumpZ=0,jumpV=0,jumpBoost=0,jumpLocked=false;
 let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false,spinTurnDirection=0;
@@ -342,7 +342,7 @@ function update(dt){
   momentum=!pushing?0:Math.hypot(hero.vx,hero.vy)>WALK_SPEED*0.9?Math.min(MOMENTUM_TIME,momentum+dt):momentum;
   running=pushing&&far>SPRINT_AT&&momentum>=MOMENTUM_TIME&&!staminaExhausted&&stamina>0;
   if(running){stamina=Math.max(0,stamina-24*dt);staminaRegenDelay=0.9;if(stamina<=0){staminaExhausted=true;running=false;}}
-  else if(!downed&&!spinMode&&spinSlowTime<=0){staminaRegenDelay=Math.max(0,staminaRegenDelay-dt);if(staminaRegenDelay===0){stamina=Math.min(100,stamina+16*dt);if(staminaExhausted&&stamina>=25)staminaExhausted=false;}}
+  else if(!downed&&!spinMode&&spinSlowTime<=0){staminaRegenDelay=Math.max(0,staminaRegenDelay-dt);if(staminaRegenDelay===0){stamina=Math.min(200,stamina+16*dt);if(staminaExhausted&&stamina>=50)staminaExhausted=false;}}
   jogging=pushing&&!running;
   if(pushing){
     if(crouching){crouching=false;riseTime=0.26;impact=0.6}
@@ -1146,7 +1146,7 @@ function drawStaminaBar(){
   g.fillStyle='#090d10cc';g.fillRect(x-4,y-4,w+8,h+8);
   g.strokeStyle='#aeb9bd99';g.lineWidth=1;g.strokeRect(x-4,y-4,w+8,h+8);
   g.fillStyle='#252d31';g.fillRect(x,y,w,h);
-  const ratio=stamina/100;
+  const ratio=stamina/200;
   g.fillStyle=ratio>0.5?'#d5b85f':ratio>0.25?'#d18b43':'#bd5555';
   g.fillRect(x,y,w*ratio,h);
   g.fillStyle='#f0e9d8';g.font='600 7px monospace';g.textAlign='left';g.textBaseline='bottom';
@@ -1165,23 +1165,8 @@ function drawControls(){
 
   // crouch button (bottom-right)
   drawActionBtn(crouchBtn(),crouching,'CROUCH',col=>{
-    g.fillStyle=col;g.strokeStyle=col;g.lineCap='round';g.lineJoin='round';
-    if(crouching){
-      // one knee down, one knee up kneeling silhouette
-      g.beginPath();g.arc(2,-9,3.5,0,7);g.fill();
-      g.lineWidth=3.0;
-      g.beginPath();
-      g.moveTo(1,-4);g.lineTo(-2,3); // torso
-      g.lineTo(-2,10);g.lineTo(-10,10); // back knee down
-      g.moveTo(-2,3);g.lineTo(7,3);g.lineTo(6,11); // front knee up
-      g.stroke();
-      g.lineWidth=2.2;g.beginPath();g.moveTo(0,-1);g.lineTo(7,1);g.stroke();
-    }else{
-      g.beginPath();g.arc(0,-12,3.5,0,7);g.fill();
-      g.lineWidth=3.0;
-      g.beginPath();g.moveTo(0,-7);g.lineTo(0,2);g.lineTo(-4,11);g.moveTo(0,2);g.lineTo(4,11);g.stroke();
-      g.lineWidth=2.2;g.beginPath();g.moveTo(-5,-2);g.lineTo(5,-2);g.stroke();
-    }
+    g.strokeStyle=col;g.lineWidth=3.2;g.lineCap='round';g.lineJoin='round';
+    g.beginPath();g.moveTo(0,-11);g.lineTo(0,10);g.moveTo(-8,2);g.lineTo(0,10);g.lineTo(8,2);g.stroke();
   },'#4a1220ee','#e07b8d','#ffe8ec');
 
   // fixed joystick (bottom-left)
@@ -1706,7 +1691,7 @@ let shade=null,shadeKey='';
 function drawAtmosphere(cx,cy){
   const t=performance.now()/1000;
   g.save();g.imageSmoothingEnabled=true;
-  for(const [size,vx,vy,follow,alpha] of [[900,14,3,1,0.55],[560,-24,6,1.15,0.4]]){
+  for(const [size,vx,vy,follow,alpha] of [[900,42,11,1,0.55],[560,-68,18,1.15,0.4]]){
     const ox=Math.floor((((t*vx-cx*zoom*follow)%size)+size)%size),oy=Math.floor((((t*vy-cy*zoom*follow)%size)+size)%size);
     g.globalAlpha=alpha;
     for(let x=ox-size;x<W;x+=size)for(let y=oy-size;y<H;y+=size)g.drawImage(fogTile,x,y,size,size);
