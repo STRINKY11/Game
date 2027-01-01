@@ -157,3 +157,31 @@ This file is the shared coordination point for AI assistants working on **Code 1
 - No API keys or paid services are required by this revised foundation. Free service limits still apply; unlimited use is not promised.
 - The specialist roles remain coordination instructions, not independently running agents. Human handoffs between AI apps are required.
 - No game source files were changed. Nothing was merged to `main`.
+
+
+### 2027-01-01 — Claude: tree roots, dodge impact, punch (uploaded by owner)
+- Claude is the developer for this work; the owner is designer and decision-maker.
+- Live commit: `9329f92` ("Add files via upload"). `index.html` only.
+- Tree collision now follows the visible roots (`TREE_ROOTS`, mirrored for flipped trees). Movement and dodges are checked in short steps (`moveHero`). Trees sort at mid-root height.
+- Restored: a dodge into something solid stops with a hard impact.
+- New: one clumsy amateur punch (PUNCH button above Dodge, F key), 8 directions including proper up and down punches, straight arm at full reach, 8 stamina. Hitting a tree or its roots makes him shake a sore hand.
+- The older `feature/first-punch` branch was not used.
+- Tests: desktop browser simulation only. No phone test results recorded.
+
+### 2027-01-01 — Slime, first enemy (design only, NOT in the game)
+- Owner's brief: weakest starter enemy, absolute level 1, grey, cute and creepy, dauntless, mindless little chunk of slime.
+- Owner chose design 1, "Blank": plain lopsided grey dome with two tiny dot eyes.
+- Movement sprite sheet made: 8 directions, 6 frames each, 24x18 per frame. Row order: down, down-left, left, up-left, up, up-right, right, down-right. The file `slime-sheet.png` is not in the repository.
+- Owner wants an ultra-realistic approach: punches do not kill it, and players should struggle.
+- Open question: how it dies. Claude suggested throwing dry dirt or ash on it, then stomping. Not yet approved.
+- Still to design: how it notices and attacks the player. Do not add it to the game until the owner says so.
+
+### 2027-01-01 — Punch sound effects requirement (requested; not yet implemented)
+- Add a short, subtle **swing/whoosh** sound when a punch begins.
+- Add a distinct **impact** sound only when the active hit window connects with a valid target. A miss must not play the impact sound.
+- Use original/generated sounds or clearly licensed free assets (prefer CC0); record asset source and license. No paid assets, subscriptions, or APIs.
+- Keep audio files small and playback lightweight for Android/mobile browsers.
+- Respect browser audio restrictions: initialize/resume audio only after a user gesture and fail gracefully if audio is unavailable.
+- Keep sound timing synchronized with the punch animation and active hit window. Avoid unrelated audio/settings redesign.
+- QA must test sound enabled/disabled, repeated taps, misses versus confirmed hits, and mobile browser behavior.
+- This is a work requirement only; do not claim sound effects are implemented until assets and trigger logic are committed and tested.
