@@ -69,3 +69,18 @@ Write the current task here before starting work. Include the goal, constraints,
   - Empty published map: `037fc606af5383b80defc9a22b0f2292b2f607a4`.
 - Tests: editor JavaScript passed `node --check`. No real-device/browser gameplay test has been performed yet.
 - Status: first build committed; needs owner-side phone testing and any UI/interaction fixes.
+
+### 2027-01-01 — Owner's long-term game vision
+- The owner wants Code 1 to evolve into an **online open-world action RPG with MMO elements**, rather than a traditional MMORPG.
+- Core pillars described so far:
+  - Exploration of a large world.
+  - Personal quests and a storyline.
+  - A substantial loot system ("a lot" of loot is a major part of the vision).
+  - Online player interaction: players should be able to help one another, kill one another, and fight monsters together.
+  - PvE monster combat and PvP are both part of the intended direction.
+- Guilds are not planned for now; do not prioritize or build guild systems unless the owner asks later.
+- The owner has not yet decided the exact world-instancing model, PvP rules/safe zones/consequences, or how personal storylines relate to shared story/world events. Do not assume answers.
+- This is a long-term design direction, not a request to immediately implement multiplayer or add a backend. Do not introduce Supabase, paid hosting, or server infrastructure without a concrete implementation plan and owner approval.
+- Technical guidance: preserve the existing browser-based HTML/JavaScript game and its mobile controls. Design future gameplay systems so online functionality can be added incrementally, without prematurely rewriting the current game. GitHub hosts the frontend but is not itself a real-time multiplayer game server; any future online architecture must account for that.
+- Suggested future planning topics (not yet approved implementation tasks): world/session structure, authoritative player movement and combat, persistence for characters/inventory/quests, loot generation, cooperative PvE, PvP rules, and hosting/costs.
+- No game code was changed as part of this vision update.
