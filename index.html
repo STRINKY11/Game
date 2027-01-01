@@ -48,6 +48,23 @@ const zoomPointers=new Map();
 let pinchDistance=0;
 let jogging=false,momentum=0,runTime=0,crouching=false,running=false,brakeTime=0,slideTime=0,riseTime=0,impact=0,sprintBlock=false;
 let stamina=200,staminaRegenDelay=0,staminaExhausted=false;
+let punchTimer=0,punchCooldown=0,punchFacing='down';
+const PUNCH_TOTAL=0.34,PUNCH_ACTIVE_START=0.22,PUNCH_ACTIVE_END=0.10,PUNCH_COST=8;
+function punchIsActive(){return punchTimer<=PUNCH_ACTIVE_START&&punchTimer>=PUNCH_ACTIVE_END;}
+function getPunchHitbox(){
+  if(!punchIsActive())return null;
+  const dirs={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+  const [dx,dy]=dirs[punchFacing]||dirs.down;
+  return{x:hero.x+dx*42,y:hero.y+dy*42,w:34,h:30};
+}
+function punch(){
+  if(punchCooldown>0||punchTimer>0||dodgeT>0||jumpZ>0||knockdownTime>0||spinMode||spinFallTriggered||inspectOpen||stamina<PUNCH_COST)return false;
+  stamina-=PUNCH_COST;staminaRegenDelay=0.9;
+  if(stamina<=0)staminaExhausted=true;
+  punchFacing=hero.dir||'down';
+  punchTimer=PUNCH_TOTAL;punchCooldown=0.58;
+  return true;
+}
 let crouch=0,runBlend=0,moveBlend=0;
 let jumpZ=0,jumpV=0,jumpBoost=0,jumpLocked=false;
 let spinPointerAngle=null,spinLastMoveAt=0,spinArc=0,spinDuration=0,spinMode=false,spinTurnDirection=0;
@@ -67,6 +84,7 @@ const dust=[];
 const joyCenter=()=>({x:100,y:H-125});
 const crouchBtn=()=>({x:W-76,y:H-78,r:28});
 const jumpBtn=()=>({x:W-76,y:H-151,r:28});
+const punchBtn=()=>({x:W-150,y:H-160,r:29});
 function triggerJump(){
   if(dodgeT>0)return;
   if(crouching){crouching=false;riseTime=0.26;return}
@@ -159,6 +177,8 @@ resize();
 c.addEventListener('pointerdown',e=>{
   if(inspectOpen)return;
   const q=pos(e);
+  const pb=punchBtn();
+  if(Math.hypot(q.x-pb.x,q.y-pb.y)<=pb.r+10){punch();document.getElementById('hint').style.display='none';return}
   const db=dodgeBtn();
   if(Math.hypot(q.x-db.x,q.y-db.y)<=db.r+8){dodge();document.getElementById('hint').style.display='none';return}
   // jump button (above crouch)
@@ -309,6 +329,8 @@ function spawnDust(x,y,vx,vy,sz,alpha){
 }
 
 function update(dt){
+  punchTimer=Math.max(0,punchTimer-dt);
+  punchCooldown=Math.max(0,punchCooldown-dt);
   if(spinLastMoveAt&&performance.now()-spinLastMoveAt>300){
     if(spinMode)finishSpin();
     else{spinPointerAngle=null;spinLastMoveAt=0;spinArc=0;spinDuration=0}
@@ -1119,7 +1141,26 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   x.restore();
 }
 
-function drawHero(){drawPixelHero(g,hero.x,hero.y+18-jumpZ,2.25,hero.dir||'down',step,crouch,runBlend,moveBlend)}
+function drawHero(){
+  drawPixelHero(g,hero.x,hero.y+18-jumpZ,2.25,hero.dir||'down',step,crouch,runBlend,moveBlend);
+  drawPunchEffect();
+}
+function drawPunchEffect(){
+  if(punchTimer<=0)return;
+  const elapsed=PUNCH_TOTAL-punchTimer;
+  const progress=elapsed<0.10?ease(elapsed/0.10):elapsed<0.22?1-ease((elapsed-0.10)/0.12)*0.22:0.78*(1-ease((elapsed-0.22)/0.12));
+  const angle=({right:0,down:Math.PI/2,left:Math.PI,up:-Math.PI/2})[punchFacing]||Math.PI/2;
+  const reach=12+progress*25;
+  g.save();g.translate(hero.x,hero.y-26-jumpZ);g.rotate(angle);
+  g.lineCap='round';g.strokeStyle='#b8a58b';g.lineWidth=7;
+  g.beginPath();g.moveTo(0,0);g.lineTo(reach,0);g.stroke();
+  g.fillStyle='#d4c2a3';g.fillRect(reach-2,-5,11,10);
+  g.fillStyle='#8c7863';g.fillRect(reach+5,-3,3,6);
+  if(punchIsActive()){
+    g.strokeStyle='#e6c58a99';g.lineWidth=2;g.beginPath();g.arc(reach+8,0,13,-0.8,0.8);g.stroke();
+  }
+  g.restore();
+}
 
 function drawDust(){
   for(const d of dust){
@@ -1162,6 +1203,13 @@ function drawStaminaBar(){
 function drawControls(){
   g.save();
   drawStaminaBar();
+
+  // punch button (above dodge; separate from jump/crouch)
+  drawActionBtn(punchBtn(),punchTimer>0,'PUNCH',col=>{
+    g.fillStyle=col;g.strokeStyle=col;g.lineWidth=2.2;g.lineJoin='round';
+    g.beginPath();g.roundRect(-8,-5,16,11,2);g.fill();g.stroke();
+    g.beginPath();g.moveTo(-3,-5);g.lineTo(-3,-9);g.lineTo(2,-9);g.lineTo(2,-5);g.stroke();
+  },'#56351eee','#e5b36b','#fff0d5');
 
   // jump button (above crouch)
   drawActionBtn(jumpBtn(),jumpZ>0,'JUMP',col=>{
@@ -1742,7 +1790,11 @@ function dodge(){
   dodgeSide=across*-Math.sin(dodgeYaw);
   dodgeT=0.001;dodgeLanded=false;crouching=false;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
 }
-addEventListener('keydown',e=>{if(!e.repeat&&e.key==='k')dodge()});
+addEventListener('keydown',e=>{
+  if(e.repeat)return;
+  if(e.key==='k'||e.key==='K')dodge();
+  if(e.key==='f'||e.key==='F')punch();
+});
 function updateDodge(dt){
   if(dodgeT<=0||inspectOpen)return;
   const before=dodgeT;dodgeT+=dt;
