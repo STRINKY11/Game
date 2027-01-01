@@ -139,3 +139,12 @@ This file is the shared coordination point for AI assistants working on **Code 1
 - Added work-order template, operating guide, and decision log.
 - Work is isolated on branch `ai-team/level-2-foundation`; no game source files were changed and nothing was merged to `main`.
 - Important: these documents establish the coordination protocol but do not by themselves launch independent AI processes. A provider/runtime integration is the next phase.
+
+
+### 2027-01-01 — Cloud AI worker runner scaffold
+- Added `.github/workflows/ai-team-dispatch.yml`: manually triggered GitHub Actions workflow with Codex/Claude provider selection and task input.
+- Model job has read-only GitHub token permissions and uploads a proposed patch artifact; a separate job with write permissions applies it and opens a review-only PR.
+- Added `.ai-team/GITHUB_ACTIONS_SETUP.md` with secret setup and first-run instructions.
+- Required provider secrets: `OPENAI_API_KEY` for Codex and/or `ANTHROPIC_API_KEY` for Claude. No credentials have been added.
+- Workflow becomes available in the Actions tab only after this branch is reviewed and merged into `main`.
+- This is a one-agent-per-run cloud runner, not yet persistent autonomous multi-agent orchestration. No automatic merge or deployment.
