@@ -394,7 +394,15 @@ function update(dt){
   const ay=dt>0.001?(hero.vy-prevVy)/dt:0;
 
   const oldX=hero.x,oldY=hero.y;
-  moveAndCollide(hero.vx*dt,hero.vy*dt);
+  // sub-step movement so fast runs/dodges cannot tunnel through tree roots
+  const moveDist=Math.hypot(hero.vx,hero.vy)*dt;
+  const steps=moveDist>18?Math.min(6,Math.ceil(moveDist/12)):1;
+  const sdt=dt/steps;
+  for(let s=0;s<steps;s++){
+    hero.x+=hero.vx*sdt;
+    hero.y+=hero.vy*sdt;
+    collide();
+  }
 
   if(moving){
     hero.dir=Math.abs(ix)>Math.abs(iy)*1.2?(ix>0?'right':'left'):(iy>0?'down':'up');
@@ -1526,9 +1534,10 @@ function decorAt(i,j){
   decor.set(key,list);return list;
 }
 
-// r = radius of the solid base, h = height a jump must clear, parts = offsets of solid circles
+// r = radius of each solid circle, h = height a jump must clear, parts = horizontal offsets of solid circles
+// trees use several circles across the wide root mound so you cannot walk through the roots
 const KINDS={
-  tree:{art:treeArt,r:54,h:999},
+  tree:{art:treeArt,r:42,h:999,parts:[-150,-100,-50,0,50,100,150]},
   coral:{art:[coralSprite(11),coralSprite(47),coralSprite(83)],r:20,h:999},
   boulder:{art:[rockSprite(5,56,38),rockSprite(29,44,32),rockSprite(61,64,44)],r:54,h:999},
   stone:{art:[rockSprite(9,22,16),rockSprite(31,18,14)],r:20,h:26},
@@ -1598,40 +1607,33 @@ function loadMap(data){
 }
 fetch('map.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(loadMap).catch(()=>{});
 
-// Move in short collision-tested steps so fast movement cannot tunnel through tree roots.
-function moveAndCollide(dx,dy){
-  const distance=Math.hypot(dx,dy);
-  const steps=Math.max(1,Math.ceil(distance/7));
-  const sx=dx/steps,sy=dy/steps;
-  for(let n=0;n<steps;n++){
-    const bx=hero.x,by=hero.y;
-    hero.x+=sx;hero.y+=sy;
-    collide();
-    const moved=(hero.x-bx)*sx+(hero.y-by)*sy;
-    if(moved<Math.max(0.5,(sx*sx+sy*sy)*0.2))break;
-  }
-}
-
 // push him out of anything solid, and take away the speed that was carrying him into it
+// returns true if any solid was hit this frame
 function collide(){
+  let hit=false;
   const i0=Math.floor(hero.x/CHUNK),j0=Math.floor(hero.y/CHUNK);
   for(let i=i0-1;i<=i0+1;i++)for(let j=j0-1;j<=j0+1;j++)for(const o of chunkAt(i,j)){
     const k=KINDS[o.kind];
     if(jumpZ>k.h)continue;
-    for(const off of k.parts||[0])pushOut(o.x+off,o.y,k.r);
+    for(const off of k.parts||[0])if(pushOut(o.x+off,o.y,k.r))hit=true;
   }
-  for(const o of placedObjects)if(o.solid&&!(o.size<60&&jumpZ>26))pushOut(o.x,o.y,o.size*0.3);
+  for(const o of placedObjects)if(o.solid&&!(o.size<60&&jumpZ>26))if(pushOut(o.x,o.y,o.size*0.3))hit=true;
+  return hit;
 }
 function pushOut(x,y,r){
-  const dx=hero.x-x,dy=(hero.y+16-y)*1.5,dist=Math.hypot(dx,dy),min=r+10;
-  if(dist>=min)return;
-  const nx=dist?dx/dist:0,ny=dist?dy/dist:1;
-  hero.x+=nx*(min-dist);hero.y+=ny*(min-dist)/1.5;
+  // player feet at hero.y+16; solid disc at (x,y). Flat-ish on ground so roots feel grounded.
+  const dx=hero.x-x,dy=(hero.y+16-y)*1.15,dist=Math.hypot(dx,dy)||0.0001,min=r+16;
+  if(dist>=min)return false;
+  const nx=dx/dist,ny=dy/dist;
+  const push=min-dist;
+  hero.x+=nx*push;hero.y+=ny*push/1.15;
+  // kill any velocity driving further into the solid
   const into=hero.vx*nx+hero.vy*ny;
   if(into<0){
-    if(into<-120)impact=Math.min(1,impact+0.8); // a sprint into stone is felt
+    if(into<-60)impact=Math.min(1,impact+0.9);
     hero.vx-=into*nx;hero.vy-=into*ny;
   }
+  return true;
 }
 
 // ground: one repeating tile of grit, pebbles and cracks
@@ -1680,17 +1682,7 @@ function drawScenery(cx,cy,vw,vh,front){
     const hides=front&&Math.abs(o.x-hero.x)<w/2&&o.y-h<hero.y-10;
     g.globalAlpha=hides?0.4:1;
     if(o.r){g.save();g.translate(o.x,o.y-h/2);g.rotate(o.r);g.drawImage(o.img,-w/2,-h/2,w,h);g.restore()}
-    else{
-      g.drawImage(o.img,o.x-w/2,o.y-h+(o.size?0:2*WP),w,h);
-      if(o.kind==='tree'){
-        // Bury the outer root flare beneath the soil while keeping the trunk grounded.
-        g.save();g.fillStyle='#3b5031';
-        g.beginPath();g.ellipse(o.x,o.y-2*WP,w*0.34,5*WP,0,0,Math.PI*2);g.fill();
-        g.fillStyle='rgba(54,73,43,0.75)';
-        g.beginPath();g.ellipse(o.x,o.y-1*WP,w*0.25,2.2*WP,0,0,Math.PI*2);g.fill();
-        g.restore();
-      }
-    }
+    else g.drawImage(o.img,o.x-w/2,o.y-h+(o.size?0:2*WP),w,h);
     g.globalAlpha=1;
   }
 }
@@ -1728,7 +1720,7 @@ function drawAtmosphere(cx,cy){
 
 // ---- dodge: a scared, untrained kid's sideways dive, hard landing, roll and scramble up ----
 const DODGE_TIME=1.5,FLINCH=0.12,LAND=0.44,ROLL=0.56,UP=1.04; // when each part of the move starts, in seconds
-let dodgeBlocked=false,dodgeT=0,dodgeX=1,dodgeY=0,dodgeYaw=Math.PI/2,dodgeSide=-1,dodgeLanded=false,dodgeFlip=1;
+let dodgeT=0,dodgeX=1,dodgeY=0,dodgeYaw=Math.PI/2,dodgeSide=-1,dodgeLanded=false,dodgeFlip=1;
 const ease=m=>{m=Math.max(0,Math.min(1,m));return m*m*(3-2*m)};
 const dodgeBtn=()=>({x:W-150,y:H-78,r:32});
 function dodge(){
@@ -1748,24 +1740,30 @@ function dodge(){
   let across=Math.sign(dodgeX);
   if(Math.abs(dodgeX)<0.35){dodgeFlip=-dodgeFlip;across=dodgeFlip} // straight up or down: either side
   dodgeSide=across*-Math.sin(dodgeYaw);
-  dodgeT=0.001;dodgeBlocked=false;dodgeLanded=false;crouching=false;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
+  dodgeT=0.001;dodgeLanded=false;crouching=false;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
 }
 addEventListener('keydown',e=>{if(!e.repeat&&e.key==='k')dodge()});
 function updateDodge(dt){
   if(dodgeT<=0||inspectOpen)return;
   const before=dodgeT;dodgeT+=dt;
   // fast through the air, slower while rolling, still while getting up
-  const speed=dodgeBlocked?0:before<FLINCH?0:before<LAND?330:before<ROLL?150:before<UP?150*(1-(before-ROLL)/(UP-ROLL)*0.7):0;
-  if(speed>0){
-    const dx=dodgeX*speed*dt,dy=dodgeY*speed*dt;
-    const bx=hero.x,by=hero.y;
-    moveAndCollide(dx,dy);
-    const travelled=(hero.x-bx)*dodgeX+(hero.y-by)*dodgeY;
-    if(travelled<Math.hypot(dx,dy)*0.55){
-      // A dive into a solid obstacle becomes a sharp headbutt instead of clipping through it.
-      impact=1;dodgeBlocked=true;dodgeT=LAND;dodgeLanded=true;
-      hero.vx=hero.vy=0;
-      for(let i=0;i<7;i++)spawnDust(hero.x+(Math.random()-0.5)*28,hero.y+13,(Math.random()-0.5)*65,-Math.random()*28,3+Math.random()*3,0.65);
+  const speed=before<FLINCH?0:before<LAND?330:before<ROLL?150:before<UP?150*(1-(before-ROLL)/(UP-ROLL)*0.7):0;
+  const ox=hero.x,oy=hero.y,intended=speed*dt;
+  // sub-step the dive so high-speed dodge cannot tunnel through tree roots
+  let hit=false;
+  const dSteps=speed*dt>16?Math.min(8,Math.ceil(speed*dt/10)):1;
+  const ddt=dt/dSteps;
+  for(let s=0;s<dSteps;s++){
+    hero.x+=dodgeX*speed*ddt;hero.y+=dodgeY*speed*ddt;
+    if(collide())hit=true;
+  }
+  // headbutt into a solid (tree roots, rock, etc.): stop the dive instead of passing through
+  if(hit&&speed>60){
+    const along=(hero.x-ox)*dodgeX+(hero.y-oy)*dodgeY;
+    if(along<intended*0.45){
+      impact=Math.min(1,impact+0.95);
+      dodgeX=0;dodgeY=0; // kill remaining dive direction
+      if(dodgeT<LAND){dodgeT=LAND;dodgeLanded=true}
     }
   }
   if(!dodgeLanded&&dodgeT>=LAND){
@@ -1773,7 +1771,7 @@ function updateDodge(dt){
     for(let i=0;i<14;i++)spawnDust(hero.x+(Math.random()-0.5)*50,hero.y+14,(Math.random()-0.5)*90,-Math.random()*35,3+Math.random()*3,0.7);
   }
   if(before<ROLL+0.22&&dodgeT>=ROLL+0.22)spawnDust(hero.x,hero.y+16,-dodgeX*40,-20,5,0.6);
-  if(dodgeT>=DODGE_TIME){dodgeT=0;dodgeBlocked=false;}
+  if(dodgeT>=DODGE_TIME)dodgeT=0;
 }
 // body pose for this instant, plus how far he is tipped over (tilt), rolled (spin) and lifted
 function dodgeFrame(){
