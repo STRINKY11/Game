@@ -45,9 +45,6 @@ This file is the shared coordination point for AI assistants working on **Code 1
   - High-detail model for the character inspect window only (`hdModel`, `hdRender`, `drawCharacterInspect`). The in-world model is unchanged.
 - Tests: headless desktop browser emulation only, not a real phone. The inspect model was checked there from four angles.
 
-## New task / message
-Write the current task here before starting work. Include the goal, constraints, and acceptance criteria. After completing it, move the result into the handoff log and clear this section.
-
 ### 2026-12-31 — Object Editor v1 (offline, export-based)
 - Owner approved the simpler approach instead of Supabase-first.
 - Architecture:
@@ -86,9 +83,7 @@ Write the current task here before starting work. Include the goal, constraints,
 - No game code was changed as part of this vision update.
 
 ### 2027-01-01 — Initial two-player co-op scope clarification
-
-The owner's first multiplayer target is **two players maximum**, not a large MMO server or a crowded shared world.
-
+- The owner's first multiplayer target is **two players maximum**, not a large MMO server or a crowded shared world.
 - The game must remain fully playable as a **single-player game**.
 - A second player is optional. When two players join, the core single-player game should remain essentially unchanged; the main addition is that the two players can **cooperate**.
 - Design the initial multiplayer mode around two-player co-op: both players can explore and play together, help each other, and cooperate against monsters / PvE challenges.
@@ -97,7 +92,6 @@ The owner's first multiplayer target is **two players maximum**, not a large MMO
 - No multiplayer implementation is authorized by this clarification alone; this records the intended scope for future planning.
 
 ### 2027-01-01 — Grok takes over development (Black Shore RPG)
-
 - Assistant: Grok (xAI)
 - Owner confirmed this assistant is now the active game developer. Owner is designer/decision-maker; assistant handles programming.
 - Owner's preferred game name: **Black Shore RPG** (repository / handoff still historically titled "Code 1").
@@ -130,4 +124,9 @@ The owner's first multiplayer target is **two players maximum**, not a large MMO
 - Status: published to `main`; owner testing feedback is still needed before further tuning.
 
 ## New task / message
-- None currently.
+### 2027-01-01 — Pixel-art drawing grid as Code 1 assets (proposal; not yet approved for implementation)
+- The owner asked whether drawings made on a phone pixel grid can be used in the game. Yes: drawings can be exported as transparent PNG assets and imported into Code 1 as reusable game art.
+- Proposed workflow: draw on the grid → export a transparent PNG → import it into the local object editor → place/scale/rotate the object in the world → assign an appropriate collision hitbox when needed.
+- Desired capability to discuss: **pixel-perfect drawing**, where each grid square maps to one actual pixel in the exported asset, so the owner can create pixel art directly from the phone.
+- Keep this as a proposal for now. Do not modify the editor or game until the owner confirms the intended pixel-grid/export behavior and the current editor's capabilities have been inspected.
+- Acceptance questions: confirm whether each grid cell should be one exported pixel; confirm desired export format (transparent PNG is the suggested default); confirm how the drawn asset should be imported into the existing offline object editor.
