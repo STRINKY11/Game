@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Code 1</title>
-<meta name="claude:search" content="A top-down RPG starter game with an empty black plain. Use the fixed joystick to walk, run, and crouch around the shadowy shore under drifting ash.">
+<meta name="claude:search" content="A top-down dark fantasy RPG prototype on a foggy grassy field with twisted trees. Move with a joystick, jog, sprint, jump, crouch, dodge and punch.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif}
 canvas{display:block;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -68,7 +68,7 @@ const joyCenter=()=>({x:100,y:H-125});
 const crouchBtn=()=>({x:W-76,y:H-78,r:28});
 const jumpBtn=()=>({x:W-76,y:H-151,r:28});
 function triggerJump(){
-  if(dodgeT>0)return;
+  if(dodgeT>0||punchT>0)return;
   if(crouching){crouching=false;riseTime=0.26;return}
   if(jumpZ>0||knockdownTime>0||slideTime>0)return;
   const momentum=Math.hypot(hero.vx,hero.vy);
@@ -159,6 +159,8 @@ resize();
 c.addEventListener('pointerdown',e=>{
   if(inspectOpen)return;
   const q=pos(e);
+  const pb=punchBtn();
+  if(Math.hypot(q.x-pb.x,q.y-pb.y)<=pb.r+6){punch();document.getElementById('hint').style.display='none';return}
   const db=dodgeBtn();
   if(Math.hypot(q.x-db.x,q.y-db.y)<=db.r+8){dodge();document.getElementById('hint').style.display='none';return}
   // jump button (above crouch)
@@ -167,7 +169,7 @@ c.addEventListener('pointerdown',e=>{
   // crouch button (right side)
   const cb=crouchBtn();
   if(Math.hypot(q.x-cb.x,q.y-cb.y)<=cb.r+12){
-    if(dodgeT>0)return;
+    if(dodgeT>0||punchT>0)return;
     crouching=!crouching;
     brakeTime=0;riseTime=0;
     const speed=Math.hypot(hero.vx,hero.vy);
@@ -351,7 +353,7 @@ function update(dt){
   else if(stick&&far>=0.15)brakeTime=0;
   // only a real run (about half a second near full speed) earns a skid
   runTime=running&&Math.hypot(hero.vx,hero.vy)>RUN_SPEED*0.7?runTime+dt:running?runTime:0;
-  if(slideTime>0){ix=0;iy=0}
+  if(slideTime>0||punchT>0){ix=0;iy=0}
   const ilen=Math.hypot(ix,iy);
   let moving=ilen>=0.15;
   if(moving){
@@ -394,9 +396,7 @@ function update(dt){
   const ay=dt>0.001?(hero.vy-prevVy)/dt:0;
 
   const oldX=hero.x,oldY=hero.y;
-  hero.x+=hero.vx*dt;
-  hero.y+=hero.vy*dt;
-  collide();
+  moveHero(hero.vx*dt,hero.vy*dt);
 
   if(moving){
     hero.heading=Math.round(Math.atan2(iy,ix)/EIGHTH)*EIGHTH;
@@ -909,9 +909,14 @@ function rigParts(P,fall,blink){
     seg(h,kn,3.0,2.3,'skin');seg(kn,f,2.35,1.6,'skin');seg(f,[f[0],Math.max(0.8,f[1]-0.3),f[2]+3.2],1.8,1.55,'skin');
     seg(h,[h[0]+(kn[0]-h[0])*0.64,h[1]+(kn[1]-h[1])*0.64,h[2]+(kn[2]-h[2])*0.64],3.5,3.05,'cloth',0.3);
     const tw=P.twist?P.twist[i]:0;h[2]-=tw*0.6;
-    const sh=up(9.6,m*6);sh[2]+=tw;const hd=[P.hand[i][0]+P.hipR,P.hand[i][1],P.hand[i][2]],el=rigJoint(sh,hd,7,7,-1);
+    const sh=up(9.6,m*6);sh[2]+=tw;let hd=[P.hand[i][0]+P.hipR,P.hand[i][1],P.hand[i][2]],el=rigJoint(sh,hd,7,7,-1);
     el[0]+=m*0.8;
-    seg(sh,el,2.5,1.85,'skin');seg(el,hd,1.9,1.45,'skin');seg(hd,[hd[0],hd[1]-1.4,hd[2]+0.4],2.0,1.75,'skin');
+    const e=i===1?P.punch||0:0; // 1 = punching arm locked straight out from the shoulder
+    if(e){
+      const v=P.punchV||0,out=[sh[0]+m*(Math.abs(v)*2.5-1.5),sh[1]-0.5-v*(v>0?4:5),sh[2]+14+Math.abs(v)*4],mix=(a,b)=>a.map((v,n)=>v+(b[n]-v)*e);
+      hd=mix(hd,out);el=mix(el,[(sh[0]+out[0])/2,(sh[1]+out[1])/2,(sh[2]+out[2])/2]);
+    }
+    seg(sh,el,2.5,1.85,'skin');seg(el,hd,1.9,1.45,'skin');seg(hd,[hd[0],hd[1]-1.4*(1-e),hd[2]+0.4+1.4*e],2.0+e*Math.max(0,P.punchV||0)*1.3,1.75+e*Math.max(0,P.punchV||0)*1.3,'skin');
     seg(up(8,0),sh,3.5,2.5,'skin');
   }
   seg(hip,chest,3.9,5.1,'skin');
@@ -1063,6 +1068,9 @@ function drawPixelHero(x,px,py,sc,dir,walk,cr,rn,mv){
   if(dive){
     yaw=dodgeYaw;
     rigRender(tipBody(rigParts(dive.pose,0,false),dive),yaw,0.3+0.45*Math.min(1,Math.abs(dive.tilt)/1.57));
+  }else if(punchT>0){
+    yaw=punchYaw;
+    rigRender(rigParts(punchFrame(),0,false),yaw,0.45);
   }else{
     const pose=rigPose(anim,phase,k,t);
     if(spinSlowTime>0)pose.face='tired';
@@ -1606,12 +1614,20 @@ function loadMap(data){
 fetch('map.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(loadMap).catch(()=>{});
 
 // push him out of anything solid, and take away the speed that was carrying him into it
+// root footprint of the unflipped tree: [x offset, y offset, radius], traced from the art
+const TREE_ROOTS=[[-39,-36,44],[-105,-27,30],[-150,-27,18],[33,-30,30],[78,-33,18]];
+// move in short steps so nothing solid can be skipped over on a slow frame
+function moveHero(mx,my){
+  const n=Math.max(1,Math.ceil(Math.hypot(mx,my)/6));
+  for(let i=0;i<n;i++){hero.x+=mx/n;hero.y+=my/n;for(let k=0;k<6;k++)collide();}
+}
 function collide(){
   const i0=Math.floor(hero.x/CHUNK),j0=Math.floor(hero.y/CHUNK);
   for(let i=i0-1;i<=i0+1;i++)for(let j=j0-1;j<=j0+1;j++)for(const o of chunkAt(i,j)){
     const k=KINDS[o.kind];
     if(jumpZ>k.h)continue;
-    for(const off of k.parts||[0])pushOut(o.x+off,o.y,k.r);
+    if(o.kind==='tree'){const m=o.img===treeArt[1]?-1:1;for(const [dx,dy,r] of TREE_ROOTS)pushOut(o.x+dx*m,o.y+dy,r);}
+    else for(const off of k.parts||[0])pushOut(o.x+off,o.y,k.r);
   }
   for(const o of placedObjects)if(o.solid&&!(o.size<60&&jumpZ>26))pushOut(o.x,o.y,o.size*0.3);
 }
@@ -1662,7 +1678,7 @@ function drawScenery(cx,cy,vw,vh,front){
   const list=[],feet=hero.y+16;
   for(let i=Math.floor((cx-200)/CHUNK);i<=Math.floor((cx+vw+200)/CHUNK);i++)
     for(let j=Math.floor((cy-60)/CHUNK);j<=Math.floor((cy+vh+260)/CHUNK);j++)
-      for(const o of chunkAt(i,j))if((o.y>feet)===front)list.push(o);
+      for(const o of chunkAt(i,j))if((o.y-(o.kind==='tree'?30:0)>feet)===front)list.push(o);
   for(const o of placedObjects)if((o.y>feet)===front&&Math.abs(o.x-cx-vw/2)<vw/2+o.size&&o.y>cy-o.size&&o.y<cy+vh+o.size*2)list.push(o);
   list.sort((a,b)=>a.y-b.y);
   g.imageSmoothingEnabled=false;
@@ -1735,15 +1751,98 @@ function dodge(){
   if(Math.abs(look)<0.01){dodgeFlip=-dodgeFlip;if(dodgeFlip<0)dodgeYaw=aim-Math.PI/2}
   else if((look<0)!==away)dodgeYaw=aim-Math.PI/2;
   dodgeSide=Math.sign(dodgeX*-Math.sin(dodgeYaw)+dodgeY*Math.cos(dodgeYaw))||1;
-  dodgeT=0.001;dodgeLanded=false;crouching=low;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
+  punchT=0;dodgeT=0.001;dodgeBlocked=false;dodgeLanded=false;crouching=low;running=false;brakeTime=slideTime=riseTime=0;hero.vx=hero.vy=0;
 }
-addEventListener('keydown',e=>{if(!e.repeat&&e.key==='k')dodge()});
+addEventListener('keydown',e=>{if(!e.repeat&&e.key==='k')dodge();if(!e.repeat&&e.key==='f')punch()});
+let dodgeBlocked=false;
+// a dive into something solid stops dead with a hard knock
+function dodgeMove(speed,dt){
+  if(dodgeBlocked||speed<=0)return;
+  const bx=hero.x,by=hero.y;
+  moveHero(dodgeX*speed*dt,dodgeY*speed*dt);
+  if((hero.x-bx)*dodgeX+(hero.y-by)*dodgeY>=speed*dt*0.55)return;
+  dodgeBlocked=true;impact=1;
+  if(!dodgeLow){dodgeT=Math.max(dodgeT,LAND);dodgeLanded=true;}
+  for(let i=0;i<7;i++)spawnDust(hero.x+(Math.random()-0.5)*28,hero.y+13,(Math.random()-0.5)*65,-Math.random()*28,3+Math.random()*3,0.65);
+}
+// ---- punch: one clumsy amateur swing; if it lands on something hard, his hand hurts ----
+const PUNCH_TIME=0.9,PUNCH_HIT=0.4,PUNCH_SORE=0.8,PUNCH_COST=8;
+let punchT=0,punchYaw=Math.PI/2,punchAim=Math.PI/2,punchDone=false,punchSore=false;
+const punchBtn=()=>({x:W-150,y:H-160,r:30});
+function punch(){
+  if(punchT>0||dodgeT>0||jumpZ>0||knockdownTime>0||slideTime>0||spinMode||inspectOpen||staminaExhausted||stamina<PUNCH_COST)return;
+  stamina-=PUNCH_COST;staminaRegenDelay=0.9;if(stamina<=0)staminaExhausted=true;
+  let x=0,y=0;
+  if(stick){const jc=joyCenter();x=stick.x-jc.x;y=stick.y-jc.y}
+  punchAim=Math.hypot(x,y)>=8?Math.round(Math.atan2(y,x)/EIGHTH)*EIGHTH:heading();
+  hero.heading=punchAim;
+  const px=Math.cos(punchAim),py=Math.sin(punchAim);
+  hero.dir=Math.abs(px)>Math.abs(py)*1.2?(px>0?'right':'left'):(py>0?'down':'up');
+  punchYaw=punchAim;
+  punchT=0.001;punchDone=punchSore=false;crouching=false;running=false;brakeTime=riseTime=0;hero.vx=hero.vy=0;
+}
+// is there something solid where the fist lands?
+function punchTarget(){
+  const i0=Math.floor(hero.x/CHUNK),j0=Math.floor(hero.y/CHUNK),solids=[];
+  for(let i=i0-1;i<=i0+1;i++)for(let j=j0-1;j<=j0+1;j++)for(const o of chunkAt(i,j))if(o.kind==='tree'){
+    const m=o.img===treeArt[1]?-1:1;for(const [dx,dy,r] of TREE_ROOTS)solids.push([o.x+dx*m,o.y+dy,r]);
+  }
+  for(const o of placedObjects)if(o.solid)solids.push([o.x,o.y,o.size*0.3]);
+  for(const d of [12,24,36]){
+    const x=hero.x+Math.cos(punchAim)*d,y=hero.y+16+Math.sin(punchAim)*d;
+    if(solids.some(([ox,oy,r])=>Math.hypot(x-ox,(y-oy)*1.5)<r+8))return{x,y};
+  }
+  return null;
+}
+function updatePunch(dt){
+  if(punchT<=0||inspectOpen)return;
+  const before=punchT;punchT+=dt;
+  // a lurching step as he throws his whole weight into it
+  if(before>=0.22&&before<PUNCH_HIT+0.08)moveHero(Math.cos(punchAim)*70*dt,Math.sin(punchAim)*70*dt);
+  if(!punchDone&&punchT>=PUNCH_HIT){
+    punchDone=true;
+    const hit=punchTarget();
+    if(hit){
+      punchSore=true;impact=0.8;
+      for(let i=0;i<9;i++)spawnDust(hit.x+(Math.random()-0.5)*14,hit.y-40+(Math.random()-0.5)*14,(Math.random()-0.5)*110,-Math.random()*50,2+Math.random()*2,0.8);
+    }
+  }
+  if(punchT>=PUNCH_TIME+(punchSore?PUNCH_SORE:0))punchT=0;
+}
+function punchFrame(){
+  const t=punchT,mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+  const rest={lean:0.05,hipF:0,roll:0,l:[-7.5,15,0.5],r:[7.5,15,0.5],step:0};
+  const windup={lean:-0.18,hipF:-1.5,roll:-0.14,l:[-11,25,7],r:[12,30,-8],step:-2};
+  const swing={lean:0.22,hipF:1,roll:0.04,l:[-8.5,19,2],r:[8,27,-5],step:4};
+  const over={lean:0.55,hipF:3.5,roll:0.22,l:[-8.5,16,-2],r:[4,27,14],step:8};
+  const sore={lean:0.3,hipF:0,roll:-0.06,l:[-1,17,8],r:[4,19,8],step:2};
+  const blend=(a,b,k)=>{k=ease(k);const o={};for(const n in a)o[n]=Array.isArray(a[n])?mix(a[n],b[n],k):a[n]+(b[n]-a[n])*k;return o};
+  let q,face='strain';
+  if(t<0.24)q=blend(rest,windup,t/0.24);
+  else if(t<0.32)q=blend(windup,swing,(t-0.24)/0.08);
+  else if(t<PUNCH_HIT)q=blend(swing,over,(t-0.32)/0.08);
+  else if(punchSore){ // shakes the sore hand
+    const k=t-PUNCH_HIT,end=PUNCH_TIME-PUNCH_HIT+PUNCH_SORE;
+    q=blend(over,sore,k/0.2);face='tired';
+    if(k>0.2)q.r=[5+Math.sin(k*34)*2,19+Math.cos(k*34)*3,8];
+    if(k>end-0.25)q=blend(q,rest,(k-end+0.25)/0.25);
+  }else{ // missed: stumbles past it and catches his balance
+    const k=(t-PUNCH_HIT)/(PUNCH_TIME-PUNCH_HIT);
+    q=k<0.25?over:blend(over,rest,(k-0.25)/0.75);
+    if(k>=0.25){const w=Math.sin(k*14)*(1-k);q.roll+=w*0.2;q.l=[q.l[0],q.l[1]+w*6,q.l[2]]}
+    if(k>0.7)face='calm';
+  }
+  // the fist drives straight out, holds, then drops
+  const punch=ease((t-0.28)/0.1)*(1-ease((t-0.54)/0.14));
+  return{punch,punchV:Math.sin(punchAim),hipU:17.6,hipF:q.hipF,hipR:0,lean:q.lean,roll:q.roll,splay:0.4,face,twist:[-q.hipF,q.hipF],
+    foot:[[-3.5,0,q.step],[3.5,0,-3]],hand:[q.l,q.r]};
+}
 function updateDodge(dt){
   if(dodgeT<=0||inspectOpen)return;
   const before=dodgeT;dodgeT+=dt;
   if(dodgeLow){
     const v=before<0.14?0:before<0.38?190:before<0.52?95:before<0.7?40:0;
-    hero.x+=dodgeX*v*dt;hero.y+=dodgeY*v*dt;collide();
+    dodgeMove(v,dt);
     if(!dodgeLanded&&dodgeT>=0.38){
       dodgeLanded=true;impact=0.4;
       for(let i=0;i<5;i++)spawnDust(hero.x+(Math.random()-0.5)*32,hero.y+15,(Math.random()-0.5)*40,-Math.random()*14,2+Math.random()*2,0.5);
@@ -1753,7 +1852,7 @@ function updateDodge(dt){
   }
   // fast through the air, slower while rolling, still while getting up
   const speed=before<FLINCH?0:before<LAND?330:before<ROLL?150:before<UP?150*(1-(before-ROLL)/(UP-ROLL)*0.7):0;
-  hero.x+=dodgeX*speed*dt;hero.y+=dodgeY*speed*dt;collide();
+  dodgeMove(speed,dt);
   if(!dodgeLanded&&dodgeT>=LAND){
     dodgeLanded=true;impact=1;
     for(let i=0;i<14;i++)spawnDust(hero.x+(Math.random()-0.5)*50,hero.y+14,(Math.random()-0.5)*90,-Math.random()*35,3+Math.random()*3,0.7);
@@ -1861,11 +1960,16 @@ function draw(){
   drawAtmosphere(cx,cy);
   drawControls();
   drawDodgeButton();
+  const pb=punchBtn();
+  g.fillStyle=punchT>0?'#7a343eee':'#14161bcc';g.beginPath();g.arc(pb.x,pb.y,pb.r,0,7);g.fill();
+  g.strokeStyle='#8c8ca8aa';g.lineWidth=2;g.stroke();
+  g.fillStyle='#eee';g.font='bold 12px monospace';g.textAlign='center';g.textBaseline='middle';g.fillText('PUNCH',pb.x,pb.y);
+  g.textBaseline='alphabetic';
   drawCharacterInspect();
 }
 
 function loop(t){
-  const dt=Math.min(0.05,(t-last)/1000||0);update(dt);updateDodge(dt);last=t;draw();requestAnimationFrame(loop);
+  const dt=Math.min(0.05,(t-last)/1000||0);update(dt);updateDodge(dt);updatePunch(dt);last=t;draw();requestAnimationFrame(loop);
 }
 addEventListener('pagehide',()=>{if(dirty)saveGame()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirty)saveGame()});
