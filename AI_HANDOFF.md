@@ -84,3 +84,14 @@ Write the current task here before starting work. Include the goal, constraints,
 - Technical guidance: preserve the existing browser-based HTML/JavaScript game and its mobile controls. Design future gameplay systems so online functionality can be added incrementally, without prematurely rewriting the current game. GitHub hosts the frontend but is not itself a real-time multiplayer game server; any future online architecture must account for that.
 - Suggested future planning topics (not yet approved implementation tasks): world/session structure, authoritative player movement and combat, persistence for characters/inventory/quests, loot generation, cooperative PvE, PvP rules, and hosting/costs.
 - No game code was changed as part of this vision update.
+
+### 2027-01-01 — Initial two-player co-op scope clarification
+
+The owner's first multiplayer target is **two players maximum**, not a large MMO server or a crowded shared world.
+
+- The game must remain fully playable as a **single-player game**.
+- A second player is optional. When two players join, the core single-player game should remain essentially unchanged; the main addition is that the two players can **cooperate**.
+- Design the initial multiplayer mode around two-player co-op: both players can explore and play together, help each other, and cooperate against monsters / PvE challenges.
+- Do not assume PvP, competitive modes, guilds, trading, public lobbies, or support for more than two players are part of this initial scope. These remain future possibilities only if the owner later asks for them.
+- Keep the single-player experience as the baseline. Multiplayer should be an additive co-op layer, not a redesign of the game.
+- No multiplayer implementation is authorized by this clarification alone; this records the intended scope for future planning.
