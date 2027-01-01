@@ -148,3 +148,12 @@ This file is the shared coordination point for AI assistants working on **Code 1
 - Required provider secrets: `OPENAI_API_KEY` for Codex and/or `ANTHROPIC_API_KEY` for Claude. No credentials have been added.
 - Workflow becomes available in the Actions tab only after this branch is reviewed and merged into `main`.
 - This is a one-agent-per-run cloud runner, not yet persistent autonomous multi-agent orchestration. No automatic merge or deployment.
+
+
+### 2027-01-01 — Zero-budget correction to AI team setup
+- Owner confirmed that Code 1 must not require paid API usage or subscriptions.
+- Removed `.github/workflows/ai-team-dispatch.yml`, which required OpenAI/Anthropic API credentials and could incur model/API charges.
+- Rewrote `.ai-team/GITHUB_ACTIONS_SETUP.md` as a manual, free-tier-friendly workflow using the ChatGPT and Claude apps plus GitHub branches, issues, and pull requests.
+- No API keys or paid services are required by this revised foundation. Free service limits still apply; unlimited use is not promised.
+- The specialist roles remain coordination instructions, not independently running agents. Human handoffs between AI apps are required.
+- No game source files were changed. Nothing was merged to `main`.
