@@ -394,9 +394,7 @@ function update(dt){
   const ay=dt>0.001?(hero.vy-prevVy)/dt:0;
 
   const oldX=hero.x,oldY=hero.y;
-  hero.x+=hero.vx*dt;
-  hero.y+=hero.vy*dt;
-  collide();
+  moveAndCollide(hero.vx*dt,hero.vy*dt);
 
   if(moving){
     hero.dir=Math.abs(ix)>Math.abs(iy)*1.2?(ix>0?'right':'left'):(iy>0?'down':'up');
@@ -1530,7 +1528,7 @@ function decorAt(i,j){
 
 // r = radius of the solid base, h = height a jump must clear, parts = offsets of solid circles
 const KINDS={
-  tree:{art:treeArt,r:40,h:999},
+  tree:{art:treeArt,r:54,h:999},
   coral:{art:[coralSprite(11),coralSprite(47),coralSprite(83)],r:20,h:999},
   boulder:{art:[rockSprite(5,56,38),rockSprite(29,44,32),rockSprite(61,64,44)],r:54,h:999},
   stone:{art:[rockSprite(9,22,16),rockSprite(31,18,14)],r:20,h:26},
@@ -1600,6 +1598,20 @@ function loadMap(data){
 }
 fetch('map.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(loadMap).catch(()=>{});
 
+// Move in short collision-tested steps so fast movement cannot tunnel through tree roots.
+function moveAndCollide(dx,dy){
+  const distance=Math.hypot(dx,dy);
+  const steps=Math.max(1,Math.ceil(distance/7));
+  const sx=dx/steps,sy=dy/steps;
+  for(let n=0;n<steps;n++){
+    const bx=hero.x,by=hero.y;
+    hero.x+=sx;hero.y+=sy;
+    collide();
+    const moved=(hero.x-bx)*sx+(hero.y-by)*sy;
+    if(moved<Math.max(0.5,(sx*sx+sy*sy)*0.2))break;
+  }
+}
+
 // push him out of anything solid, and take away the speed that was carrying him into it
 function collide(){
   const i0=Math.floor(hero.x/CHUNK),j0=Math.floor(hero.y/CHUNK);
@@ -1668,7 +1680,17 @@ function drawScenery(cx,cy,vw,vh,front){
     const hides=front&&Math.abs(o.x-hero.x)<w/2&&o.y-h<hero.y-10;
     g.globalAlpha=hides?0.4:1;
     if(o.r){g.save();g.translate(o.x,o.y-h/2);g.rotate(o.r);g.drawImage(o.img,-w/2,-h/2,w,h);g.restore()}
-    else g.drawImage(o.img,o.x-w/2,o.y-h+(o.size?0:2*WP),w,h);
+    else{
+      g.drawImage(o.img,o.x-w/2,o.y-h+(o.size?0:2*WP),w,h);
+      if(o.kind==='tree'){
+        // Bury the outer root flare beneath the soil while keeping the trunk grounded.
+        g.save();g.fillStyle='#3b5031';
+        g.beginPath();g.ellipse(o.x,o.y-2*WP,w*0.34,5*WP,0,0,Math.PI*2);g.fill();
+        g.fillStyle='rgba(54,73,43,0.75)';
+        g.beginPath();g.ellipse(o.x,o.y-1*WP,w*0.25,2.2*WP,0,0,Math.PI*2);g.fill();
+        g.restore();
+      }
+    }
     g.globalAlpha=1;
   }
 }
@@ -1734,7 +1756,18 @@ function updateDodge(dt){
   const before=dodgeT;dodgeT+=dt;
   // fast through the air, slower while rolling, still while getting up
   const speed=before<FLINCH?0:before<LAND?330:before<ROLL?150:before<UP?150*(1-(before-ROLL)/(UP-ROLL)*0.7):0;
-  hero.x+=dodgeX*speed*dt;hero.y+=dodgeY*speed*dt;collide();
+  if(speed>0){
+    const dx=dodgeX*speed*dt,dy=dodgeY*speed*dt;
+    const bx=hero.x,by=hero.y;
+    moveAndCollide(dx,dy);
+    const travelled=(hero.x-bx)*dodgeX+(hero.y-by)*dodgeY;
+    if(travelled<Math.hypot(dx,dy)*0.55){
+      // A dive into a solid obstacle becomes a sharp headbutt instead of clipping through it.
+      impact=1;dodgeT=Math.min(dodgeT,LAND);
+      hero.vx=hero.vy=0;
+      for(let i=0;i<7;i++)spawnDust(hero.x+(Math.random()-0.5)*28,hero.y+13,(Math.random()-0.5)*65,-Math.random()*28,3+Math.random()*3,0.65);
+    }
+  }
   if(!dodgeLanded&&dodgeT>=LAND){
     dodgeLanded=true;impact=1;
     for(let i=0;i<14;i++)spawnDust(hero.x+(Math.random()-0.5)*50,hero.y+14,(Math.random()-0.5)*90,-Math.random()*35,3+Math.random()*3,0.7);
