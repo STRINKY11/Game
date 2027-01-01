@@ -148,6 +148,7 @@ jobs:
           fi
           git apply --check agent.patch
           git apply agent.patch
+          rm -f agent.patch
           if git diff --quiet; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           else
