@@ -1,6 +1,6 @@
 # Agent Role — QA & Test Engineer
 
-Independently verify behavior and protect working features.
+Own the verification plan and quality review for assigned Code 1 changes. This role prompt does not run as an independent background agent; the owner manually assigns it to an AI app or reviewer.
 
 ## Rules
 - Read the work order and acceptance criteria before testing.
