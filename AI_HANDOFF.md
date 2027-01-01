@@ -130,3 +130,12 @@ This file is the shared coordination point for AI assistants working on **Code 1
 - Desired capability to discuss: **pixel-perfect drawing**, where each grid square maps to one actual pixel in the exported asset, so the owner can create pixel art directly from the phone.
 - Keep this as a proposal for now. Do not modify the editor or game until the owner confirms the intended pixel-grid/export behavior and the current editor's capabilities have been inspected.
 - Acceptance questions: confirm whether each grid cell should be one exported pixel; confirm desired export format (transparent PNG is the suggested default); confirm how the drawn asset should be imported into the existing offline object editor.
+
+
+### 2027-01-01 — Level 2 AI team foundation
+- Owner selected **Level 2 — Semi-autonomous** for the Code 1 AI company.
+- Added `AI_TEAM.md` defining the owner approval gates, specialist roles, workflow, and definition of done.
+- Added `.ai-team/agents/` role prompts for Project Manager, Gameplay, Animation/Performance, World Design, Backend/Multiplayer, Pixel Art/Assets, QA, and Security/Release.
+- Added work-order template, operating guide, and decision log.
+- Work is isolated on branch `ai-team/level-2-foundation`; no game source files were changed and nothing was merged to `main`.
+- Important: these documents establish the coordination protocol but do not by themselves launch independent AI processes. A provider/runtime integration is the next phase.
