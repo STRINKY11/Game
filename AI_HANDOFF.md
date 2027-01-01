@@ -115,5 +115,19 @@ The owner's first multiplayer target is **two players maximum**, not a large MMO
 - Do not implement multiplayer, backend, or major new systems without owner approval. Two-player co-op remains a future scope note only.
 - Tests: not yet verified on a real phone by this assistant. Owner is the tester.
 
+### 2027-01-01 — Tree collision and buried roots published
+- Owner approved publishing the current collision version to `main`.
+- Files changed: `index.html` only.
+- Changes:
+  - Increased tree solid-root radius from 40 to 54 world units.
+  - Added short collision-tested movement substeps for normal movement and dodge movement to reduce tunneling through solid objects.
+  - A dodge that hits a solid obstacle now stops at the impact point, triggers a strong impact response, and does not continue sliding through the obstacle.
+  - Added a small soil-colored cover at tree bases to hide the exposed outer root flare and make the roots appear buried.
+- Commits:
+  - Main implementation: `a116ae9232f72bd80adde7d4768db499914c8765`.
+  - Follow-up dodge-stop correction: `1bcbaeb8e3a1dbf39a4696435f310deeb7119874`.
+- Tests: code was inspected and the expected replacement blocks were confirmed before committing. No browser automation or real-phone test was performed; owner should verify tree collision, dodge impact, and the tree-base appearance on device.
+- Status: published to `main`; owner testing feedback is still needed before further tuning.
+
 ## New task / message
-- In progress (owner testing): tree root hitboxes + dodge headbutt stop. Wait for owner feedback before further collision tuning or merging to `main`.
+- None currently.
